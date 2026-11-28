@@ -209,6 +209,9 @@ export function ResetAttemptManualForm({ quizzes }: { quizzes: ManualQuizItemDTO
           reasonError={errors.reason?.message}
           internalNoteError={errors.internalNote?.message}
           disabled={isSubmitting}
+          // A manual reset has no report page of its own: the reason only
+          // reaches the participant when a pending report is closed with it.
+          reasonHint="Masuk audit log. Tampil di halaman laporan peserta hanya bila attempt ini punya laporan menunggu."
         />
       </div>
 

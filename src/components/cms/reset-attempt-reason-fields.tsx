@@ -14,7 +14,11 @@ export type ReasonFieldsProps = {
   reasonError?: string;
   internalNoteError?: string;
   disabled?: boolean;
+  /** Hint under "Alasan untuk user"; defaults to the 26b copy. */
+  reasonHint?: string;
 };
+
+const DEFAULT_REASON_HINT = "Tampil di halaman laporan peserta apa adanya.";
 
 export function ReasonFields({
   reason,
@@ -22,6 +26,7 @@ export function ReasonFields({
   reasonError,
   internalNoteError,
   disabled,
+  reasonHint = DEFAULT_REASON_HINT,
 }: ReasonFieldsProps) {
   const id = useId();
   const reasonId = `${id}-reason`;
@@ -50,7 +55,7 @@ export function ReasonFields({
           </p>
         ) : (
           <p id={`${reasonId}-hint`} className="mt-2 text-sm text-text-meta">
-            Tampil di halaman laporan peserta apa adanya.
+            {reasonHint}
           </p>
         )}
       </div>

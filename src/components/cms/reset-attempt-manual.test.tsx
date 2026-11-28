@@ -117,14 +117,14 @@ describe("ResetAttemptManual", () => {
 
   it("the pending-report warning shows for the chosen row only, linking the report", () => {
     render(<ResetAttemptManual lookup={found} />);
-    expect(screen.queryByText(/laporan menunggu/)).toBeNull();
+    expect(screen.queryByText(/User ini punya laporan menunggu/)).toBeNull();
     fireEvent.click(radio(/^Kursus Netral · Final Quiz/));
     expect(screen.getByText(/User ini punya laporan menunggu untuk attempt yang sama/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "R-2284" }).getAttribute("href")).toBe(
       "/cms/reset-attempt/2284",
     );
     fireEvent.click(radio(/^Kursus Netral · Materi 3/));
-    expect(screen.queryByText(/laporan menunggu/)).toBeNull();
+    expect(screen.queryByText(/User ini punya laporan menunggu/)).toBeNull();
   });
 
   it("no attempt chosen → group error, no fetch", async () => {
@@ -155,5 +155,17 @@ describe("ResetAttemptManual", () => {
       expect((screen.getByLabelText(/Alasan untuk user/) as HTMLTextAreaElement).value).toBe(""),
     );
     expect(radio(/^Kursus Netral · Materi 3/).checked).toBe(false);
+  });
+
+  it("reason hint says the reason reaches the participant only via a pending report", () => {
+    render(<ResetAttemptManual lookup={found} />);
+    const box = screen.getByLabelText(/Alasan untuk user/);
+    const hint = document.getElementById(box.getAttribute("aria-describedby")!);
+    expect(hint?.textContent).toBe(
+      "Masuk audit log. Tampil di halaman laporan peserta hanya bila attempt ini punya laporan menunggu.",
+    );
+    expect(
+      screen.queryByText("Tampil di halaman laporan peserta apa adanya."),
+    ).toBeNull();
   });
 });
