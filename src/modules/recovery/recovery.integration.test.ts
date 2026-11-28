@@ -1127,15 +1127,28 @@ describe("antrean", () => {
 
   it("PENDING urut created_at asc, pemecah seri id", async () => {
     const fixture = await recoveryCourse("qo1");
-    // Insert order r1, r2, r3; id order r1 < r3 < r2; expected order
-    // r3, r2, r1 (created_at asc, tie on 2001-01-01 broken by id asc).
-    const [r1, r2, r3] = await rawReports(fixture, [
-      { createdAt: "2001-01-02T00:00:00Z", id: "00000000-0000-4000-8000-000000000001" },
-      { createdAt: "2001-01-01T00:00:00Z", id: "00000000-0000-4000-8000-000000000003" },
-      { createdAt: "2001-01-01T00:00:00Z", id: "00000000-0000-4000-8000-000000000002" },
+    // Insert order: late, t4, t1, t3, t2 — four reports TIED on
+    // 2001-01-01 with ids inserted 4, 1, 3, 2, plus one a day later.
+    // Expected: t1, t2, t3, t4 (id asc inside the tie), then late. Insert
+    // order, its reverse, and id order all differ from each other, so
+    // neither created_at nor the id tie-break can pass by accident.
+    const tie = "2001-01-01T00:00:00Z";
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const [late, t4, t1, t3, t2] = await rawReports(fixture, [
+      { createdAt: "2001-01-02T00:00:00Z", id: id(9) },
+      { createdAt: tie, id: id(4) },
+      { createdAt: tie, id: id(1) },
+      { createdAt: tie, id: id(3) },
+      { createdAt: tie, id: id(2) },
     ]);
     const queue = await listAttemptReports(ADMIN, { status: "PENDING" });
-    expect(queue.items.slice(0, 3).map((item) => item.number)).toEqual([r3, r2, r1]);
+    expect(queue.items.slice(0, 5).map((item) => item.number)).toEqual([
+      t1,
+      t2,
+      t3,
+      t4,
+      late,
+    ]);
     expect(queue.items[0]!.deadline).toEqual({
       label: expect.stringMatching(/^lewat \d+ jam$/),
       urgent: true,
