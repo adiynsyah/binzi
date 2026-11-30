@@ -315,6 +315,7 @@ export async function selectReportReview(
     .select({
       ...queueColumns,
       description: quizAttemptReports.description,
+      reporterId: users.id,
       reporterEmail: users.email,
       reporterOrdinal: sql<number>`(
         select count(*) from quiz_attempt_reports as r2
@@ -606,4 +607,27 @@ export async function selectPendingReportsOfUser(
         eq(quizAttemptReports.status, "PENDING"),
       ),
     );
+}
+
+/** The user's PENDING reports with their quiz (card S5-06 §6) — for the
+ *  CMS user detail's "Dilaporkan" lines. Filtered by the REPORT's user_id;
+ *  oldest first. selectPendingReportsOfUser stays as it is (manual reset). */
+export async function selectPendingReportQuizzesOfUser(
+  userId: string,
+): Promise<{ number: number; quizId: string; createdAt: Date }[]> {
+  return db
+    .select({
+      number: quizAttemptReports.number,
+      quizId: quizAttempts.quizId,
+      createdAt: quizAttemptReports.createdAt,
+    })
+    .from(quizAttemptReports)
+    .innerJoin(quizAttempts, eq(quizAttempts.id, quizAttemptReports.attemptId))
+    .where(
+      and(
+        eq(quizAttemptReports.userId, userId),
+        eq(quizAttemptReports.status, "PENDING"),
+      ),
+    )
+    .orderBy(asc(quizAttemptReports.createdAt), asc(quizAttemptReports.id));
 }

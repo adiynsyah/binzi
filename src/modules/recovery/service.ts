@@ -13,6 +13,7 @@ import { ConflictError, NotFoundError } from "@/lib/errors";
 import type { SessionUser } from "@/lib/rbac";
 import { normalizeEmail } from "@/modules/auth/schema";
 import { UUID_PATTERN } from "@/modules/course/schema";
+import { userIdInput } from "@/modules/user/schema";
 import {
   finalQuizHref,
   loadFinalQuizContext,
@@ -38,6 +39,7 @@ import {
   selectActorQuizAttempts,
   selectActorReports,
   selectAnswerTimes,
+  selectPendingReportQuizzesOfUser,
   selectPendingReportsOfUser,
   selectPublishedLessonBySlugs,
   selectQuizScope,
@@ -57,6 +59,7 @@ import {
 } from "./schema";
 import {
   toManualQuizItems,
+  toPendingReportDTO,
   toReportAlreadyResetDTO,
   toReportApprovedDTO,
   toReportFormDTO,
@@ -67,6 +70,7 @@ import {
   type AttemptReportPageDTO,
   type ManualQuizItemDTO,
   type ManualResetLookupDTO,
+  type PendingReportDTO,
   type ReportQueueDTO,
   type ReportQueueItemDTO,
   type ReportQuizContext,
@@ -78,6 +82,7 @@ export type {
   AttemptReportPageDTO,
   ManualQuizItemDTO,
   ManualResetLookupDTO,
+  PendingReportDTO,
   ReportQueueDTO,
   ReportQueueItemDTO,
   ReportReviewDTO,
@@ -494,4 +499,20 @@ export async function resetAttemptManually(
     }
     return { attemptId };
   });
+}
+
+// ------------------------------------------- S5-06 CMS user detail
+
+/**
+ * A user's PENDING reports for /cms/pengguna/[id] (card S5-06 §6): ADMIN
+ * first, then parse; oldest first. Links go to the A7 review page.
+ */
+export async function listPendingReportsForUser(
+  actor: SessionUser,
+  input: unknown,
+): Promise<PendingReportDTO[]> {
+  assertAdminRole(actor);
+  const { userId } = userIdInput.parse(input);
+  const rows = await selectPendingReportQuizzesOfUser(userId);
+  return rows.map(toPendingReportDTO);
 }

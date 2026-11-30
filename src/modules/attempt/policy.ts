@@ -24,3 +24,10 @@ export function assertMemberRole(actor: SessionUser): void {
 export function withinTolerance(now: Date, expiresAt: Date): boolean {
   return now.getTime() <= expiresAt.getTime() + QUIZ_TOLERANCE_MS;
 }
+
+/** ADMIN+ or 403 — the CMS user detail's learner record (card S5-06 §5). */
+export function assertAdminRole(actor: SessionUser): void {
+  if (!roleAtLeast(actor.role, "ADMIN")) {
+    throw new ForbiddenError("Aksi ini memerlukan peran admin");
+  }
+}

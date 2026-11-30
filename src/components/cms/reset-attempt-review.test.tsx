@@ -31,7 +31,7 @@ const pending: ReportReviewDTO = {
   number: 2291,
   status: "PENDING",
   deadline: { label: "sisa 18 jam", urgent: false },
-  reporter: { name: "Rina Netral", email: "rina@example.com", ordinal: 1 },
+  reporter: { id: "u-rina", name: "Rina Netral", email: "rina@example.com", ordinal: 1 },
   createdAt: "19 Sep 2026 14.09 WIB",
   categoryLabel: "Halaman error saat mengirim jawaban",
   description: "Baris satu.\nBaris dua.",

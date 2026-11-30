@@ -7,6 +7,7 @@ import {
   remainingAtStop,
   stoppedAtQuestion,
   toDeadline,
+  toPendingReportDTO,
   toReportAlreadyResetDTO,
   toReportApprovedDTO,
   toReportFormDTO,
@@ -205,5 +206,22 @@ describe("toTimeline", () => {
         tone: "neutral",
       },
     ]);
+  });
+});
+
+describe("toPendingReportDTO (card S5-06 §6)", () => {
+  it("exactly number, quizId, createdAt (ISO) — no attempt id, no user id", () => {
+    const dto = toPendingReportDTO({
+      number: 12,
+      quizId: "quiz-1",
+      createdAt: new Date("2026-11-20T03:00:00.000Z"),
+      attemptId: "attempt-secret",
+      userId: "user-secret",
+    } as never);
+    expect(dto).toEqual({
+      number: 12,
+      quizId: "quiz-1",
+      createdAt: "2026-11-20T03:00:00.000Z",
+    });
   });
 });
