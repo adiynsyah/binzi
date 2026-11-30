@@ -239,8 +239,12 @@ export function UserDetail({
             {quizRows.length === 0 ? (
               <p className="mt-3 text-sm text-text-muted">Belum ada quiz yang bisa ditampilkan.</p>
             ) : (
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[480px] table-fixed">
+              // < 640 (owner review 2): each row becomes two lines — the full
+              // label on top, "nilai · dikerjakan" + the action below — so
+              // the action never hides behind a sideways scroll. ≥ 640 it
+              // is the 25b table again.
+              <div className="mt-3 sm:overflow-x-auto">
+                <table className="block w-full sm:table sm:min-w-[480px] sm:table-fixed">
                   <caption className="sr-only">Nilai quiz {user.name}</caption>
                   <colgroup>
                     <col />
@@ -248,7 +252,7 @@ export function UserDetail({
                     <col className="w-[110px]" />
                     <col className="w-[92px]" />
                   </colgroup>
-                  <thead>
+                  <thead className="sr-only sm:not-sr-only sm:table-header-group">
                     <tr className="border-b border-border-soft">
                       {["Quiz", "Nilai", "Dikerjakan", "Aksi"].map((heading, index) => (
                         <th
@@ -261,15 +265,27 @@ export function UserDetail({
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="block sm:table-row-group">
                     {quizRows.map((row) => {
                       const done = doneCell(row);
                       return (
-                        <tr key={row.quizId} className="border-b border-border-soft last:border-b-0">
-                          <td className="wrap-anywhere py-3 pr-3 text-sm font-bold text-text">{row.label}</td>
-                          <td className="py-3 font-mono text-sm text-text">{row.score ?? "—"}</td>
-                          <td className={cn("py-3 text-sm text-text-body", done.className)}>{done.text}</td>
-                          <td className="py-3 text-right text-sm">
+                        <tr
+                          key={row.quizId}
+                          className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 border-b border-border-soft py-3 last:border-b-0 sm:table-row sm:py-0"
+                        >
+                          <td className="col-span-3 wrap-anywhere pb-1 text-sm font-bold text-text sm:py-3 sm:pr-3">
+                            {row.label}
+                          </td>
+                          <td className="font-mono text-sm text-text sm:py-3">{row.score ?? "—"}</td>
+                          <td
+                            className={cn(
+                              "min-w-0 text-sm text-text-body before:mr-2 before:text-text-subtle before:content-['·'] sm:py-3 sm:before:content-none",
+                              done.className,
+                            )}
+                          >
+                            {done.text}
+                          </td>
+                          <td className="text-right text-sm sm:py-3">
                             {row.report !== null ? (
                               <Link href={`/cms/reset-attempt/${row.report.number}`} className={LINK}>
                                 Lihat laporan

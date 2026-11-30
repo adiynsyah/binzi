@@ -261,7 +261,28 @@ test("1. cari → detail → nonaktifkan → masuk ditolak → aktifkan kembali"
     // Screenshots after every change: detail, then the list.
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: LONG_NAME })).toBeVisible();
-    await atWidths(page, [1280, 768, 360], "pengguna-detail", project);
+    await atWidths(page, [1280, 768, 360], "pengguna-detail", project, async (width) => {
+      if (width !== 360) return;
+      // Owner review 2: < 640 the quiz rows stack; nothing hides behind a
+      // sideways scroll inside the box.
+      const section = page.getByRole("region", { name: "Nilai quiz" });
+      const wrapper = section.locator("table").locator("..");
+      const { scrollWidth, clientWidth } = await wrapper.evaluate((element) => ({
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+      }));
+      expect(scrollWidth, `nilai quiz 360: scrollWidth ${scrollWidth} <= ${clientWidth}`).toBeLessThanOrEqual(clientWidth);
+      // Each row spans the box (a grid row inside display:table collapses
+      // to min-content and stacks every word — caught in review).
+      for (const row of await section.locator("tbody tr").all()) {
+        const rowBox = (await row.boundingBox())!;
+        expect(rowBox.width, "nilai quiz 360: row spans the box").toBeGreaterThanOrEqual(clientWidth - 1);
+      }
+      const box = (await section.boundingBox())!;
+      const reset = (await section.getByRole("link", { name: "Reset…" }).boundingBox())!;
+      expect(reset.x, "Reset… left edge inside the section").toBeGreaterThanOrEqual(box.x);
+      expect(reset.x + reset.width, "Reset… right edge inside the section").toBeLessThanOrEqual(box.x + box.width);
+    });
 
     await searchOne(page, member.email);
     await atWidths(page, [1280, 768, 360], "pengguna-daftar", project, async (width) => {
