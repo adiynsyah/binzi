@@ -23,12 +23,17 @@
 // per-user 5/15-min change-password bucket (session first — anonymous
 // callers create no row), revokeOtherSessions behavior, and /update-user
 // answering a plain 404.
+//
+// Card S5-06 adds the sign-in gate for deactivated accounts (SUSPENDED →
+// 403 account_suspended, DELETED → the wrong-password 401) and the
+// session.create.after body `recordSessionLogin` (last_login_at + the
+// concurrent-deactivation cleanup).
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { PGlite } from "@electric-sql/pglite";
-import { eq, like } from "drizzle-orm";
+import { eq, like, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -44,9 +49,11 @@ import {
 } from "@/lib/ratelimit";
 import type { MailMessage } from "@/lib/mail";
 import {
+  ACCOUNT_SUSPENDED_CODE,
   LOGIN_BLOCKED_MESSAGE,
   LOGIN_FAILED_MESSAGE,
   createAuthInstance,
+  recordSessionLogin,
   type AuthInstance,
 } from "./better-auth";
 import { createMailCallbacks } from "./email-senders";
@@ -1026,5 +1033,173 @@ describe("S5-05 change-password guards + /update-user disabled", () => {
       .where(eq(users.email, email))
       .limit(1);
     expect(rows[0]?.name).toBe("Rina Tester"); // signUp()'s fixed name
+  });
+});
+
+describe("S5-06 sign-in gate + last_login_at", () => {
+  async function userRow(email: string) {
+    const rows = await db
+      .select({ id: users.id, lastLoginAt: users.lastLoginAt })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
+    return rows[0]!;
+  }
+
+  async function sessionCount(userId: string): Promise<number> {
+    const rows = await db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(eq(sessions.userId, userId));
+    return rows.length;
+  }
+
+  async function setStatus(
+    email: string,
+    status: "ACTIVE" | "SUSPENDED" | "DELETED",
+  ) {
+    await db.update(users).set({ status }).where(eq(users.email, email));
+  }
+
+  it("SUSPENDED + correct password → 403 account_suspended, no session, last_login_at untouched", async () => {
+    const email = "s506-suspended@example.com";
+    await signUpVerified(authHttps, email, TEST_PASSWORD, "203.0.113.150");
+    await setStatus(email, "SUSPENDED");
+
+    const response = await signIn(authHttps, email, TEST_PASSWORD, "203.0.113.151");
+    expect(response.status).toBe(403);
+    expect((await errorBody(response)).code).toBe(ACCOUNT_SUSPENDED_CODE);
+    expect(response.headers.get("set-cookie") ?? "").not.toContain(
+      "session_token=",
+    );
+
+    const row = await userRow(email);
+    expect(await sessionCount(row.id)).toBe(0);
+    expect(row.lastLoginAt).toBeNull();
+  });
+
+  it("SUSPENDED + wrong password → 401 identical to an active account's wrong password", async () => {
+    const suspended = "s506-suspended-wrong@example.com";
+    const active = "s506-active-wrong@example.com";
+    await signUpVerified(authHttps, suspended, TEST_PASSWORD, "203.0.113.152");
+    await signUpVerified(authHttps, active, TEST_PASSWORD, "203.0.113.153");
+    await setStatus(suspended, "SUSPENDED");
+
+    const fromSuspended = await signIn(authHttps, suspended, WRONG_PASSWORD, "203.0.113.154");
+    const fromActive = await signIn(authHttps, active, WRONG_PASSWORD, "203.0.113.155");
+    expect(fromSuspended.status).toBe(401);
+    expect(fromActive.status).toBe(401);
+    expect(await errorBody(fromSuspended)).toEqual(await errorBody(fromActive));
+  });
+
+  it("DELETED + correct password → the exact wrong-password 401, no session", async () => {
+    const deleted = "s506-deleted@example.com";
+    const active = "s506-deleted-ref@example.com";
+    await signUpVerified(authHttps, deleted, TEST_PASSWORD, "203.0.113.156");
+    await signUpVerified(authHttps, active, TEST_PASSWORD, "203.0.113.157");
+    await setStatus(deleted, "DELETED");
+
+    const fromDeleted = await signIn(authHttps, deleted, TEST_PASSWORD, "203.0.113.158");
+    const wrongPassword = await signIn(authHttps, active, WRONG_PASSWORD, "203.0.113.159");
+    expect(fromDeleted.status).toBe(401);
+    expect(fromDeleted.status).toBe(wrongPassword.status);
+    const deletedBody = await errorBody(fromDeleted);
+    expect(deletedBody).toEqual(await errorBody(wrongPassword));
+    expect(deletedBody.code).toBe("INVALID_EMAIL_OR_PASSWORD");
+    expect(await sessionCount((await userRow(deleted)).id)).toBe(0);
+  });
+
+  it("ACTIVE sign-in stamps last_login_at (DB clock); a failed sign-in leaves it", async () => {
+    const email = "s506-active-login@example.com";
+    await signUpVerified(authHttps, email, TEST_PASSWORD, "203.0.113.160");
+
+    const before = await db.execute<{ now: string }>(sql`select now() as now`);
+    const ok = await signIn(authHttps, email, TEST_PASSWORD, "203.0.113.161");
+    expect(ok.status).toBe(200);
+
+    const stamped = await userRow(email);
+    expect(await sessionCount(stamped.id)).toBe(1);
+    expect(stamped.lastLoginAt).not.toBeNull();
+    const dbNowBefore = new Date(
+      (before as unknown as { rows: { now: string }[] }).rows[0]!.now,
+    );
+    expect(stamped.lastLoginAt!.getTime()).toBeGreaterThanOrEqual(
+      dbNowBefore.getTime(),
+    );
+
+    const failed = await signIn(authHttps, email, WRONG_PASSWORD, "203.0.113.162");
+    expect(failed.status).toBe(401);
+    expect((await userRow(email)).lastLoginAt).toEqual(stamped.lastLoginAt);
+  });
+});
+
+describe("recordSessionLogin (S5-06 owner addition 2)", () => {
+  async function seedUserWithSession(
+    id: string,
+    status: "ACTIVE" | "SUSPENDED",
+  ) {
+    await db.insert(users).values({
+      id,
+      name: "Netral Sesi",
+      email: `${id}@example.com`,
+      emailVerified: true,
+      status,
+    });
+    await db.insert(sessions).values({
+      id: `${id}-sess`,
+      userId: id,
+      token: `${id}-tok`,
+      expiresAt: new Date(Date.now() + DAY_MS),
+    });
+    // A second session that must survive: only the NEW session is closed.
+    await db.insert(sessions).values({
+      id: `${id}-other`,
+      userId: id,
+      token: `${id}-tok-other`,
+      expiresAt: new Date(Date.now() + DAY_MS),
+    });
+  }
+
+  async function sessionIds(userId: string): Promise<string[]> {
+    const rows = await db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(eq(sessions.userId, userId));
+    return rows.map((row) => row.id).sort();
+  }
+
+  it("a session born for a SUSPENDED user (deactivated mid-login) is deleted", async () => {
+    await seedUserWithSession("s506-race-susp", "SUSPENDED");
+    await recordSessionLogin(db, { id: "s506-race-susp-sess", userId: "s506-race-susp" });
+    expect(await sessionIds("s506-race-susp")).toEqual(["s506-race-susp-other"]);
+  });
+
+  it("an ACTIVE user's session stays and last_login_at is stamped", async () => {
+    await seedUserWithSession("s506-race-act", "ACTIVE");
+    await recordSessionLogin(db, { id: "s506-race-act-sess", userId: "s506-race-act" });
+    expect(await sessionIds("s506-race-act")).toEqual([
+      "s506-race-act-other",
+      "s506-race-act-sess",
+    ]);
+    const rows = await db
+      .select({ lastLoginAt: users.lastLoginAt })
+      .from(users)
+      .where(eq(users.id, "s506-race-act"));
+    expect(rows[0]?.lastLoginAt).not.toBeNull();
+  });
+
+  it("never throws: a failing write logs one line without the email", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = {
+      update: () => {
+        throw new Error("db down");
+      },
+    } as unknown as Db;
+    await expect(
+      recordSessionLogin(broken, { id: "x", userId: "x" }),
+    ).resolves.toBeUndefined();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(String(spy.mock.calls[0]?.[0])).not.toContain("@");
+    spy.mockRestore();
   });
 });

@@ -37,6 +37,11 @@ import { TurnstileWidget } from "./turnstile-widget";
 
 /** 2b per-field display copy (the schema only decides WHEN it shows). */
 const EMAIL_ERROR_COPY = "Format email belum benar — contoh: nama@email.com";
+// 25d (S5-06): the deactivated-account banner's body. "hubungi pengelola
+// BINZI" replaces the design's mailbox (domain not bought yet, H-03). No
+// admin reason is ever shown.
+const ACCOUNT_SUSPENDED_DESCRIPTION =
+  "Progress dan nilai Anda tetap aman. Bila menurut Anda ini keliru, hubungi pengelola BINZI.";
 const PASSWORD_ERROR_COPY = "Minimal 8 karakter dan mengandung huruf serta angka";
 
 export type LoginFormProps = {
@@ -286,6 +291,8 @@ export function LoginForm({
                   ) : null}
                 </>
               )
+            ) : notice.kind === "account_suspended" ? (
+              ACCOUNT_SUSPENDED_DESCRIPTION
             ) : undefined
           }
         />
