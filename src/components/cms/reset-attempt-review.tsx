@@ -3,7 +3,8 @@
 // "Catatan sistem" built ONLY from database rows (decision 7 — no device,
 // connection, or server-error lines), three number boxes, and on the right
 // (≥ 1024, ±340 px; stacked below) either the decision form (PENDING) or
-// the read-only decision. No "Lihat profil" link (that page is A8).
+// the read-only decision. "Lihat profil" links to the reporter's CMS
+// user page (card S5-06 §12).
 import Link from "next/link";
 
 import { Avatar } from "@/components/ui/avatar";
@@ -68,7 +69,15 @@ export function ResetAttemptReview({ data }: { data: ReportReviewDTO }) {
                 {data.reporter.name}
               </h2>
               <p className="wrap-anywhere text-sm text-text-muted">
-                {data.reporter.email} · laporan ke-{data.reporter.ordinal} dari akun ini
+                {data.reporter.email} ·{" "}
+                <Link
+                  href={`/cms/pengguna/${data.reporter.id}`}
+                  prefetch={false}
+                  className="font-bold text-primary-deep underline-offset-2 hover:underline"
+                >
+                  Lihat profil
+                </Link>{" "}
+                · laporan ke-{data.reporter.ordinal} dari akun ini
               </p>
             </div>
           </div>

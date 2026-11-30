@@ -71,14 +71,18 @@ describe("ResetAttemptReview", () => {
     expect(screen.getByRole("link", { name: "← Reset attempt" }).getAttribute("href")).toBe(
       "/cms/reset-attempt",
     );
-    expect(screen.getByText("rina@example.com · laporan ke-1 dari akun ini")).toBeTruthy();
+    // Card S5-06 §12: "Lihat profil" sits between the email and the ordinal.
+    const profile = screen.getByRole("link", { name: "Lihat profil" });
+    expect(profile.getAttribute("href")).toBe("/cms/pengguna/u-rina");
+    expect(profile.closest("p")!.textContent).toBe(
+      "rina@example.com · Lihat profil · laporan ke-1 dari akun ini",
+    );
     expect(screen.getByText(/Baris satu\./).textContent).toBe("Baris satu.\nBaris dua.");
     expect(screen.getByText("Tenggat sisa 18 jam")).toBeTruthy();
     const timeline = screen.getByText("Catatan sistem · attempt ke-1").closest("section")!;
     expect(within(timeline).getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByText("09:14")).toBeTruthy();
     expect(screen.getByText("1/3")).toBeTruthy();
-    expect(screen.queryByText(/Lihat profil/)).toBeNull();
   });
 
   it("button label for the three states: none, Setujui, Tolak; checklist only for Setujui", () => {
