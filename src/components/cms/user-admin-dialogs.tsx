@@ -290,8 +290,10 @@ type DialogBaseProps = {
 };
 
 const EYEBROW = "-order-1 mb-2 font-mono text-[11px] font-medium uppercase tracking-[0.1em]";
+// Sticky (owner review 4): a tall dialog scrolls inside its 90dvh box, and
+// the submit button must never sit below the fold.
 const FOOTER =
-  "-mx-6 -mb-6 mt-6 flex flex-col gap-3 border-t border-border-soft bg-surface-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:rounded-b-dialog";
+  "sticky bottom-0 z-10 -mx-6 -mb-6 mt-6 flex flex-col gap-3 border-t border-border-soft bg-surface-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:rounded-b-dialog";
 
 function ReasonField({
   register,

@@ -341,8 +341,12 @@ test("2. ubah peran oleh Super admin", async ({ page, browser }, testInfo) => {
     await row.getByRole("link", { name: "Sari Netral Uji" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Sari Netral Uji" })).toBeVisible();
     const openRole = page.getByRole("button", { name: "Ubah peran" });
+    await page.setViewportSize({ width: 1280, height: 800 });
     await openRole.click();
     const dialog = page.getByRole("dialog");
+    // Owner review 4: the sticky footer keeps the submit button visible at
+    // 1280×800 without scrolling the dialog.
+    await expect(dialog.getByRole("button", { name: "Jadikan Member" })).toBeInViewport({ ratio: 1 });
     await dialog.locator("label").filter({ hasText: "Ahli gizi" }).click();
     await expect(
       dialog.getByText(
