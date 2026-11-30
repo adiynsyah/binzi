@@ -29,3 +29,31 @@ export function formatWibDate(date: Date): string {
     timeZone: "Asia/Jakarta",
   }).format(date);
 }
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Calendar-day number in WIB (UTC+7, no DST) — never the UTC date. */
+function wibDayNumber(date: Date): number {
+  return Math.floor((date.getTime() + WIB_OFFSET_MS) / DAY_MS);
+}
+
+/**
+ * "Terakhir aktif" (card S5-06 §8, screen 25a): "Hari ini 08.12" on the
+ * same WIB calendar day as `now`, "Kemarin" on the day before, otherwise
+ * formatWibDate. Server-rendered only (same reason as formatWib).
+ */
+export function formatWibActivity(date: Date, now: Date = new Date()): string {
+  const days = wibDayNumber(now) - wibDayNumber(date);
+  if (days === 0) {
+    const time = new Intl.DateTimeFormat("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Jakarta",
+    }).format(date);
+    return `Hari ini ${time}`;
+  }
+  if (days === 1) return "Kemarin";
+  return formatWibDate(date);
+}

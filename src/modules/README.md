@@ -30,7 +30,7 @@ route/action ─→ service.ts        (guard + parse input dengan Zod → 400 ji
 
 **Urutan baku guard di `service.ts`:**
 
-- **Endpoint ber-role** (mis. `listUsers` khusus ADMIN): cek role **dulu**,
+- **Endpoint ber-role** (mis. `listUsersForCms` khusus ADMIN): cek role **dulu**,
   baru parse input — pemanggil tak berwenang tidak perlu tahu bentuk
   kontrak inputnya.
 - **Endpoint berbasis kepemilikan** (mis. `getUserProfile`): parse input

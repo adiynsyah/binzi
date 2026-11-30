@@ -3,36 +3,54 @@
 // from here; never queries.ts (ESLint-enforced), serializer.ts, or policy.ts.
 //
 // Canonical guard order (see src/modules/README.md):
-// - Role-gated endpoints (e.g. listUsers): check the role FIRST, then parse
-//   input — unauthorized callers must not learn the input contract.
+// - Role-gated endpoints (e.g. listUsersForCms): check the role FIRST, then
+//   parse input — unauthorized callers must not learn the input contract.
 // - Ownership-based endpoints: parse input first (the target id is needed),
 //   then the ownership policy, then the query.
 // Raw rows never cross this boundary; every return value is a JSON-safe DTO.
-import { NotFoundError } from "@/lib/errors";
-import { PAGE_SIZE } from "@/lib/pagination";
+import { ForbiddenError, NotFoundError } from "@/lib/errors";
+import { CMS_TABLE_PAGE_SIZE, pageWindow } from "@/lib/pagination";
+import { roleAtLeast, type SessionUser } from "@/lib/rbac";
 
 import type { Actor } from "./policy";
-import { assertMinRole, assertSelf, assertSelfOrAdmin } from "./policy";
+import { adminCapabilities, assertSelf, assertSelfOrAdmin } from "./policy";
 import * as userQueries from "./queries";
 import {
   getUserInput,
-  listUsersInput,
+  listUsersQuery,
   updateNameInput,
   updateProfileInput,
+  userIdInput,
 } from "./schema";
 import type {
   AccountSecurityDTO,
   PublicUserDTO,
+  UserCapabilitiesDTO,
+  UserDetailDTO,
+  UserHistoryEntryDTO,
+  UserListItemDTO,
+  UserListPageDTO,
   UserPrivateDTO,
 } from "./serializer";
 import {
   toAccountSecurityDTO,
   toPublicUserDTO,
+  toUserDetailDTO,
+  toUserListItemDTO,
   toUserPrivateDTO,
 } from "./serializer";
 
 // DTO types for consumers: import these from service, not from serializer.
-export type { AccountSecurityDTO, PublicUserDTO, UserPrivateDTO };
+export type {
+  AccountSecurityDTO,
+  PublicUserDTO,
+  UserCapabilitiesDTO,
+  UserDetailDTO,
+  UserHistoryEntryDTO,
+  UserListItemDTO,
+  UserListPageDTO,
+  UserPrivateDTO,
+};
 
 /** Owner's own profile, or any profile for ADMIN+. Everyone else gets 404. */
 export async function getUserProfile(
@@ -89,34 +107,6 @@ export async function getAccountSecurity(
   return toAccountSecurityDTO(row);
 }
 
-export type UserListDTO = {
-  users: UserPrivateDTO[];
-  page: number;
-  pageSize: number;
-  totalUsers: number;
-  totalPages: number;
-};
-
-/** CMS user management — ADMIN+. Role is checked BEFORE input parsing:
- *  the endpoint's existence is not a secret, but its input contract is not
- *  for unauthorized eyes. Insufficient roles get 403. */
-export async function listUsers(
-  actor: Actor,
-  input: unknown,
-): Promise<UserListDTO> {
-  assertMinRole(actor, "ADMIN");
-  const { page } = listUsersInput.parse(input);
-
-  const { rows, total } = await userQueries.listUsers(page);
-  return {
-    users: rows.map(toUserPrivateDTO),
-    page,
-    pageSize: PAGE_SIZE,
-    totalUsers: total,
-    totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-  };
-}
-
 /** Public byline/reviewer data — no actor required. The EDITOR+ role gate
  *  lives in the query's WHERE clause (PUBLIC_PROFILE_ROLES), so non-public
  *  users are simply not found (404). Other modules (e.g. article) consume
@@ -129,4 +119,88 @@ export async function getPublicUserProfile(
   const row = await userQueries.findPublicUserById(userId);
   if (!row) throw new NotFoundError("Pengguna tidak ditemukan");
   return toPublicUserDTO(row);
+}
+
+// ------------------------------------------------ card S5-06 CMS users
+
+/** ADMIN+ or 403 — always BEFORE any input is parsed. */
+function assertAdminActor(actor: SessionUser): void {
+  if (!roleAtLeast(actor.role, "ADMIN")) {
+    throw new ForbiddenError("Aksi ini memerlukan peran admin");
+  }
+}
+
+/**
+ * /cms/pengguna (25a): tab counts, the filtered + searched total, and one
+ * page of rows. The URL is the contract: every unknown value falls back
+ * to its default; a page past the end shows the last page.
+ */
+export async function listUsersForCms(
+  actor: SessionUser,
+  rawQuery: unknown,
+): Promise<UserListPageDTO> {
+  assertAdminActor(actor);
+  const query = listUsersQuery.parse(rawQuery ?? {});
+
+  const [counts, total] = await Promise.all([
+    userQueries.selectUserListCounts(),
+    userQueries.selectUserListTotal(query.saring, query.q),
+  ]);
+  const { page, totalPages, offset } = pageWindow(
+    total,
+    query.halaman,
+    CMS_TABLE_PAGE_SIZE,
+  );
+  const rows = await userQueries.selectUserListItems({
+    filter: query.saring,
+    q: query.q,
+    sort: query.urut,
+    limit: CMS_TABLE_PAGE_SIZE,
+    offset,
+  });
+  return {
+    counts: { ...counts },
+    total,
+    page,
+    pageSize: CMS_TABLE_PAGE_SIZE,
+    totalPages,
+    items: rows.map(toUserListItemDTO),
+  };
+}
+
+/**
+ * /cms/pengguna/[id] (25b): the head, the account box, the capabilities
+ * the buttons follow, and "Riwayat admin". Missing or soft-deleted →
+ * NotFoundError. Progress & grades come from the attempt service.
+ */
+export async function getUserForCms(
+  actor: SessionUser,
+  input: unknown,
+): Promise<UserDetailDTO> {
+  assertAdminActor(actor);
+  const { userId } = userIdInput.parse(input);
+
+  const row = await userQueries.selectUserDetailRow(userId);
+  if (!row) throw new NotFoundError("Pengguna tidak ditemukan");
+
+  const [security, history] = await Promise.all([
+    userQueries.findAccountSecurity(userId),
+    userQueries.selectUserHistory(userId),
+  ]);
+  const capabilities = adminCapabilities(
+    { id: actor.id, role: actor.role, status: actor.status },
+    {
+      id: row.id,
+      role: row.role,
+      status: row.status,
+      liveSessionCount: security.activeSessionCount,
+    },
+  );
+  return toUserDetailDTO({
+    row,
+    activeSessionCount: security.activeSessionCount,
+    isSelf: row.id === actor.id,
+    capabilities,
+    history,
+  });
 }
