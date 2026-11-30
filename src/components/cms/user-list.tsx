@@ -125,7 +125,9 @@ export function UserList({
         </form>
       </div>
 
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Urut gets its own row below 1024 (owner review 3): sharing the row
+          from 640 pushed "Nonaktif" out of view at 768. */}
+      <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <nav aria-label="Saring pengguna" className="min-w-0 overflow-x-auto">
           <ul className="flex gap-2 pb-1">
             {FILTERS.map((filter) => {

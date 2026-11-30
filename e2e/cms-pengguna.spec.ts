@@ -286,8 +286,17 @@ test("1. cari → detail → nonaktifkan → masuk ditolak → aktifkan kembali"
 
     await searchOne(page, member.email);
     await atWidths(page, [1280, 768, 360], "pengguna-daftar", project, async (width) => {
-      if (width !== 360) return;
       const nav = page.getByRole("navigation", { name: "Saring pengguna" });
+      if (width === 768) {
+        // Owner review 3: Urut has its own row below 1024 — all five
+        // filters fit at 768.
+        const links = nav.getByRole("link");
+        await expect(links).toHaveCount(5);
+        for (const link of await links.all()) {
+          await expect(link, `saringan 768 ${await link.textContent()}`).toBeInViewport({ ratio: 1 });
+        }
+      }
+      if (width !== 360) return;
       for (const link of await nav.getByRole("link").all()) {
         await expectTouchTarget(link, `saringan ${await link.textContent()}`);
       }
