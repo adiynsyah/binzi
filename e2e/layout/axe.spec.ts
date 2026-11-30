@@ -998,4 +998,51 @@ test.describe("axe WCAG 2.1 A/AA", () => {
       );
     }
   });
+  // Card S5-06: /cms/pengguna (search for one unique email), the user
+  // detail (ADMIN), the Nonaktifkan dialog, the Ubah peran dialog
+  // (SUPER_ADMIN), and /masuk with the deactivated-account banner (the
+  // Google callback state — same banner as the email path).
+  test("ADMIN + SUPER_ADMIN: /cms/pengguna, detail, dua dialog, /masuk nonaktif (S5-06)", async (
+    { page, browser, request },
+    testInfo,
+  ) => {
+    const spec = widthSpecOf(testInfo.project.name);
+    const member = await createRoleAccount(request, "MEMBER", { name: "Rina Axe Netral" });
+    const memberId = (
+      await withE2eDb((sql) => sql`select id from users where email = ${member.email}`)
+    )[0]!.id as string;
+
+    const admin = await adminContext.newPage();
+    await admin.setViewportSize(spec.viewport);
+    const { context: superContext } = await newCollectedContext(browser);
+    const superAdmin = await createRoleAccount(superContext.request, "SUPER_ADMIN");
+    await signInViaApi(superContext, superAdmin);
+    const superPage = await superContext.newPage();
+    await superPage.setViewportSize(spec.viewport);
+    try {
+      await admin.goto(`/cms/pengguna?q=${encodeURIComponent(member.email)}`);
+      await expect(admin.getByRole("heading", { level: 1, name: "Pengguna" })).toBeVisible();
+      await expectAxeClean(admin, "ADMIN /cms/pengguna", testInfo);
+
+      await admin.goto(`/cms/pengguna/${memberId}`);
+      await expect(admin.getByRole("heading", { level: 1, name: "Rina Axe Netral" })).toBeVisible();
+      await expectAxeClean(admin, "ADMIN detail pengguna", testInfo);
+
+      await admin.getByRole("button", { name: "Nonaktifkan", exact: true }).click();
+      await expect(admin.getByRole("dialog")).toBeVisible();
+      await expectAxeClean(admin, "ADMIN dialog nonaktifkan", testInfo);
+
+      await superPage.goto(`/cms/pengguna/${memberId}`);
+      await superPage.getByRole("button", { name: "Ubah peran" }).click();
+      await expect(superPage.getByRole("dialog")).toBeVisible();
+      await expectAxeClean(superPage, "SUPER_ADMIN dialog ubah peran", testInfo);
+
+      await page.goto("/masuk?error=account_suspended");
+      await expect(page.getByText("Akun ini sedang dinonaktifkan.", { exact: true })).toBeVisible();
+      await expectAxeClean(page, "tamu /masuk akun nonaktif", testInfo);
+    } finally {
+      await admin.close();
+      await superContext.close();
+    }
+  });
 });

@@ -415,7 +415,7 @@ function ChangeRoleDialog({ user, open, onClose, onCloseAutoFocus, onSuccess }: 
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
       <DialogContent
         title="Pilih peran baru"
-        className="sm:max-w-[600px]"
+        className="wrap-anywhere sm:max-w-[600px]"
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <p className={cn(EYEBROW, "wrap-anywhere text-text-meta")}>Ubah peran · {user.name}</p>
@@ -586,7 +586,7 @@ function StatusDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
-      <DialogContent title={title} className="sm:max-w-[600px]" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent title={title} className="wrap-anywhere sm:max-w-[600px]" onCloseAutoFocus={onCloseAutoFocus}>
         <p className={cn(EYEBROW, eyebrowClass)}>{eyebrow}</p>
         <form noValidate onSubmit={(event) => void handleSubmit(submit)(event)} className="mt-4">
           {error ? (
@@ -719,7 +719,7 @@ function RevokeDialog({ user, open, onClose, onCloseAutoFocus, onSuccess }: Dial
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
       <DialogContent
         title={`Keluarkan ${user.name} dari semua perangkat?`}
-        className="sm:max-w-[600px]"
+        className="wrap-anywhere sm:max-w-[600px]"
         onCloseAutoFocus={onCloseAutoFocus}
       >
         {error ? (

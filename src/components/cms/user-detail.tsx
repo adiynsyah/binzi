@@ -138,12 +138,15 @@ export function UserDetail({
       }}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <ContentDocBreadcrumb
-          items={[
-            { label: "Pengguna", href: "/cms/pengguna" },
-            { label: user.name, href: null },
-          ]}
-        />
+        {/* A 40-character no-space name must wrap, never overflow (§14.1). */}
+        <div className="min-w-0 wrap-anywhere [&_li]:min-w-0">
+          <ContentDocBreadcrumb
+            items={[
+              { label: "Pengguna", href: "/cms/pengguna" },
+              { label: user.name, href: null },
+            ]}
+          />
+        </div>
         {locked === "SELF" ? (
           <p className="text-sm text-text-muted">
             Ini akun Anda. Ubah nama dan password lewat{" "}
