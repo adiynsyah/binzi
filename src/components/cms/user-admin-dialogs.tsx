@@ -374,6 +374,16 @@ function ChangeRoleDialog({ user, open, onClose, onCloseAutoFocus, onSuccess }: 
   const selected = useWatch({ control, name: "role" }) ?? user.role;
   const first = firstOf(user.name);
   const staffLocked = !user.emailVerified;
+  const wasOpen = useRef(false);
+
+  // Every OPENING starts from the CURRENT props (owner review 1): after a
+  // successful change the form was reset with the role from BEFORE the
+  // refresh, so a reopen preselected the old role. Reset only on the
+  // closed → open transition, never while the dialog is in use.
+  useEffect(() => {
+    if (open && !wasOpen.current) reset({ role: user.role, reason: "" });
+    wasOpen.current = open;
+  }, [open, user.role, reset]);
 
   function close(): void {
     reset(defaults);

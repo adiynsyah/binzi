@@ -120,11 +120,10 @@ describe("Ubah peran (25c)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("success → POST body, refresh, banner, dialog closed, empty form on reopen, focus back on the opener", async () => {
+  it("success → POST body, refresh, banner; reopened after the refresh it starts from the NEW role", async () => {
     fetchMock.mockResolvedValue(ok({ role: "EDITOR" }));
-    render(<Harness user={target()} />);
-    const opener = screen.getByRole("button", { name: "Ubah peran" });
-    fireEvent.click(opener);
+    const { rerender } = render(<Harness user={target()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ubah peran" }));
     fireEvent.click(within(dialog()).getAllByRole("radio")[1]!);
     fireEvent.change(reasonBox(), { target: { value: REASON } });
     fireEvent.click(within(dialog()).getByRole("button", { name: "Jadikan Ahli gizi" }));
@@ -138,9 +137,20 @@ describe("Ubah peran (25c)", () => {
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Peran diubah.")).toBeTruthy();
 
+    // router.refresh() lands: the target is an Ahli gizi now.
+    act(() => {
+      rerender(<Harness user={target({ role: "EDITOR" })} />);
+    });
     fireEvent.click(screen.getByRole("button", { name: "Ubah peran" }));
+    const radios = within(dialog()).getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map((radio) => radio.checked)).toEqual([false, true, false, false]);
+    expect(radios[1]!.closest("label")!.textContent).toContain("Saat ini");
+    expect(radios[0]!.closest("label")!.textContent).not.toContain("Saat ini");
     expect(reasonBox().value).toBe("");
-    expect((within(dialog()).getAllByRole("radio")[0] as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Jadikan Ahli gizi" }));
+    expect(await within(dialog()).findByText("Pilih peran yang berbeda dari peran saat ini.")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("409 → the server's message in a banner INSIDE the dialog; the dialog stays", async () => {
