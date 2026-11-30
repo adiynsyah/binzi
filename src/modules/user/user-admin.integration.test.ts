@@ -33,7 +33,9 @@ import {
   sessions,
   users,
 } from "@/db/schema";
-import { ForbiddenError, NotFoundError } from "@/lib/errors";
+import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
+import { createAuthInstance } from "@/modules/auth/better-auth";
+import { createMailCallbacks } from "@/modules/auth/email-senders";
 import { createCourse } from "@/modules/course/service";
 import { createLesson } from "@/modules/lesson/service";
 import { enrollInCourse } from "@/modules/progress/service";
@@ -72,7 +74,13 @@ import {
   resetAttemptManually,
 } from "@/modules/recovery/service";
 
-import { getUserForCms, listUsersForCms } from "./service";
+import {
+  changeUserRole,
+  getUserForCms,
+  listUsersForCms,
+  revokeUserSessions,
+  setUserStatus,
+} from "./service";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
@@ -729,5 +737,339 @@ describe("getUserForCms — riwayat admin", () => {
     const times = dto.history.map((entry) => entry.createdAt);
     expect(times).toEqual([...times].sort().reverse());
     expect(dto.history[0]?.reason).toBeNull();
+  });
+});
+
+// --- mutasi (card S5-06 §4) -------------------------------------------------
+
+const REASON = "Alasan admin yang cukup panjang.";
+
+async function sessionIdsOf(userId: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(eq(sessions.userId, userId));
+  return rows.map((row) => row.id).sort();
+}
+
+async function userState(userId: string) {
+  const [row] = await db
+    .select({ role: users.role, status: users.status })
+    .from(users)
+    .where(eq(users.id, userId));
+  return row!;
+}
+
+async function auditsFor(targetId: string) {
+  return db
+    .select({
+      actorId: auditLogs.actorId,
+      action: auditLogs.action,
+      entityType: auditLogs.entityType,
+      entityId: auditLogs.entityId,
+      before: auditLogs.before,
+      after: auditLogs.after,
+      ip: auditLogs.ip,
+    })
+    .from(auditLogs)
+    .where(and(eq(auditLogs.entityType, "user"), eq(auditLogs.entityId, targetId)))
+    .orderBy(auditLogs.id);
+}
+
+/** 2 live + 1 expired session for `userId`; returns the ids. */
+async function threeSessions(userId: string): Promise<string[]> {
+  return [
+    await addSession(userId),
+    await addSession(userId),
+    await addSession(userId, new Date(Date.now() - HOUR_MS)),
+  ];
+}
+
+describe("changeUserRole", () => {
+  it("ADMIN → 403 BEFORE the body is parsed (an invalid body still answers 403)", async () => {
+    const tk = token("cr403");
+    const admin = await newActor(tk, "ADMIN");
+    const target = await addUser(tk, "t");
+    for (const body of [{ role: "BOGUS" }, { nothing: true }, null]) {
+      await expect(changeUserRole(admin, target, body)).rejects.toBeInstanceOf(ForbiddenError);
+    }
+    expect((await userState(target)).role).toBe("MEMBER");
+  });
+
+  it("own account → 409 (SUPER_ADMIN), exact status", async () => {
+    const tk = token("crself");
+    const superAdmin = await newActor(tk, "SUPER_ADMIN");
+    const error = await changeUserRole(superAdmin, superAdmin.id, {
+      role: "ADMIN",
+      reason: REASON,
+    }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ConflictError);
+    expect((error as ConflictError).status).toBe(409);
+    expect((await userState(superAdmin.id)).role).toBe("SUPER_ADMIN");
+  });
+
+  it("same role → 409; unverified + staff role → 409; unverified + Member → success", async () => {
+    const tk = token("crg");
+    const superAdmin = await newActor(tk, "SUPER_ADMIN");
+    const member = await addUser(tk, "m");
+    await expect(
+      changeUserRole(superAdmin, member, { role: "MEMBER", reason: REASON }),
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    const unverifiedMember = await addUser(tk, "um", { emailVerified: false });
+    for (const role of ["EDITOR", "ADMIN", "SUPER_ADMIN"] as const) {
+      const error = await changeUserRole(superAdmin, unverifiedMember, {
+        role,
+        reason: REASON,
+      }).catch((caught: unknown) => caught);
+      expect(error, role).toBeInstanceOf(ConflictError);
+      expect((error as Error).message).toBe("Email pengguna ini belum terverifikasi.");
+    }
+    expect((await userState(unverifiedMember)).role).toBe("MEMBER");
+
+    const unverifiedEditor = await addUser(tk, "ue", { role: "EDITOR", emailVerified: false });
+    await expect(
+      changeUserRole(superAdmin, unverifiedEditor, { role: "MEMBER", reason: REASON }),
+    ).resolves.toEqual({ role: "MEMBER" });
+  });
+
+  it("success: role changes, every target session goes, other users' stay, one exact audit row", async () => {
+    const tk = token("crok");
+    const superAdmin = await newActor(tk, "SUPER_ADMIN");
+    const target = await addUser(tk, "t");
+    const bystander = await addUser(tk, "b");
+    await threeSessions(target);
+    const bystanderSessions = await threeSessions(bystander);
+
+    await expect(
+      changeUserRole(superAdmin, target, { role: "EDITOR", reason: `  ${REASON}  ` }),
+    ).resolves.toEqual({ role: "EDITOR" });
+
+    expect((await userState(target)).role).toBe("EDITOR");
+    expect(await sessionIdsOf(target)).toEqual([]);
+    expect(await sessionIdsOf(bystander)).toEqual([...bystanderSessions].sort());
+    expect(await auditsFor(target)).toEqual([
+      {
+        actorId: superAdmin.id,
+        action: "user.role_change",
+        entityType: "user",
+        entityId: target,
+        before: { role: "MEMBER" },
+        after: { role: "EDITOR", reason: REASON, revokedSessions: 2 },
+        ip: null,
+      },
+    ]);
+  });
+
+  it("actor already MEMBER or SUSPENDED in the DB (argument still SUPER_ADMIN) → 403, nothing changes", async () => {
+    const tk = token("crstale");
+    for (const change of [{ role: "MEMBER" as const }, { status: "SUSPENDED" as const }]) {
+      const stale = await newActor(`${tk}${Object.keys(change)[0]}`, "SUPER_ADMIN");
+      await db.update(users).set(change).where(eq(users.id, stale.id));
+      const target = await addUser(`${tk}${Object.keys(change)[0]}`, "t");
+      const targetSessions = await threeSessions(target);
+
+      await expect(
+        changeUserRole(stale, target, { role: "EDITOR", reason: REASON }),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(
+        setUserStatus(stale, target, { status: "SUSPENDED", reason: REASON }),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(revokeUserSessions(stale, target)).rejects.toBeInstanceOf(ForbiddenError);
+
+      expect(await userState(target)).toEqual({ role: "MEMBER", status: "ACTIVE" });
+      expect(await sessionIdsOf(target)).toEqual([...targetSessions].sort());
+      expect(await auditsFor(target)).toEqual([]);
+    }
+  });
+
+  it("missing or soft-deleted target → 404", async () => {
+    const tk = token("cr404");
+    const superAdmin = await newActor(tk, "SUPER_ADMIN");
+    const deleted = await addUser(tk, "gone", { deletedAt: daysAgo(1) });
+    for (const userId of [deleted, "tidak-ada", "a/b"]) {
+      await expect(
+        changeUserRole(superAdmin, userId, { role: "EDITOR", reason: REASON }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        setUserStatus(superAdmin, userId, { status: "SUSPENDED", reason: REASON }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(revokeUserSessions(superAdmin, userId)).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+    }
+    expect(await userState(deleted)).toEqual({ role: "MEMBER", status: "ACTIVE" });
+  });
+});
+
+describe("setUserStatus", () => {
+  it("ADMIN suspends MEMBER and EDITOR: sessions gone, exact audit", async () => {
+    const tk = token("ss");
+    const admin = await newActor(tk, "ADMIN");
+    for (const role of ["MEMBER", "EDITOR"] as const) {
+      const target = await addUser(tk, role.toLowerCase(), { role });
+      await threeSessions(target);
+      await expect(
+        setUserStatus(admin, target, { status: "SUSPENDED", reason: REASON }),
+      ).resolves.toEqual({ status: "SUSPENDED" });
+      expect((await userState(target)).status).toBe("SUSPENDED");
+      expect(await sessionIdsOf(target)).toEqual([]);
+      expect(await auditsFor(target)).toEqual([
+        {
+          actorId: admin.id,
+          action: "user.suspend",
+          entityType: "user",
+          entityId: target,
+          before: { status: "ACTIVE" },
+          after: { status: "SUSPENDED", reason: REASON, revokedSessions: 2 },
+          ip: null,
+        },
+      ]);
+    }
+  });
+
+  it("ADMIN on ADMIN / SUPER_ADMIN → 403; SUPER_ADMIN on ADMIN → success", async () => {
+    const tk = token("ssrank");
+    const admin = await newActor(tk, "ADMIN");
+    const superAdmin = await newActor(tk, "SUPER_ADMIN");
+    const otherAdmin = await addUser(tk, "a2", { role: "ADMIN" });
+    const otherSuper = await addUser(tk, "s2", { role: "SUPER_ADMIN" });
+    const adminSessions = await threeSessions(otherAdmin);
+    for (const target of [otherAdmin, otherSuper]) {
+      await expect(
+        setUserStatus(admin, target, { status: "SUSPENDED", reason: REASON }),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(revokeUserSessions(admin, target)).rejects.toBeInstanceOf(ForbiddenError);
+    }
+    expect(await sessionIdsOf(otherAdmin)).toEqual([...adminSessions].sort());
+    await expect(
+      setUserStatus(superAdmin, otherAdmin, { status: "SUSPENDED", reason: REASON }),
+    ).resolves.toEqual({ status: "SUSPENDED" });
+    expect(await sessionIdsOf(otherAdmin)).toEqual([]);
+  });
+
+  it("own account → 409 for ADMIN and SUPER_ADMIN, exact status, even before the rank check", async () => {
+    const tk = token("ssself");
+    for (const role of ["ADMIN", "SUPER_ADMIN"] as const) {
+      const actor = await newActor(tk, role);
+      for (const run of [
+        () => setUserStatus(actor, actor.id, { status: "SUSPENDED", reason: REASON }),
+        () => revokeUserSessions(actor, actor.id),
+      ]) {
+        const error = await run().catch((caught: unknown) => caught);
+        expect(error, role).toBeInstanceOf(ConflictError);
+        expect((error as ConflictError).status).toBe(409);
+        expect((error as Error).message).toBe(
+          "Tindakan ini tidak bisa dilakukan pada akun Anda sendiri.",
+        );
+      }
+      expect((await userState(actor.id)).status).toBe("ACTIVE");
+    }
+  });
+
+  it("SUSPENDED → SUSPENDED and ACTIVE → ACTIVE → 409; reactivation creates no session, audited both ways", async () => {
+    const tk = token("ssdup");
+    const admin = await newActor(tk, "ADMIN");
+    const target = await addUser(tk, "t");
+    await expect(
+      setUserStatus(admin, target, { status: "ACTIVE", reason: REASON }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    await setUserStatus(admin, target, { status: "SUSPENDED", reason: REASON });
+    await expect(
+      setUserStatus(admin, target, { status: "SUSPENDED", reason: REASON }),
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    await expect(
+      setUserStatus(admin, target, { status: "ACTIVE", reason: "Diaktifkan kembali setelah dicek." }),
+    ).resolves.toEqual({ status: "ACTIVE" });
+    expect((await userState(target)).status).toBe("ACTIVE");
+    expect(await sessionIdsOf(target)).toEqual([]);
+    const audits = await auditsFor(target);
+    expect(audits.map((row) => [row.action, row.before, row.after])).toEqual([
+      [
+        "user.suspend",
+        { status: "ACTIVE" },
+        { status: "SUSPENDED", reason: REASON, revokedSessions: 0 },
+      ],
+      [
+        "user.reactivate",
+        { status: "SUSPENDED" },
+        { status: "ACTIVE", reason: "Diaktifkan kembali setelah dicek.", revokedSessions: 0 },
+      ],
+    ]);
+  });
+
+  it("a suspended user cannot sign in afterwards (service → Better Auth gate)", async () => {
+    const tk = token("ssgate");
+    const admin = await newActor(tk, "ADMIN");
+    const base = "https://binzi-test.example.com";
+    const auth = createAuthInstance({
+      db,
+      secret: "integration-test-secret-0123456789abcdef",
+      baseURL: base,
+      trustedOrigins: [base],
+      captcha: null,
+      mail: createMailCallbacks(async () => {}, { appUrl: base }),
+    });
+    const email = `${tk}-gate@example.com`;
+    const call = (path: string, body: object) =>
+      auth.handler(
+        new Request(`${base}/api/auth${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: base, "x-forwarded-for": "203.0.113.200" },
+          body: JSON.stringify(body),
+        }),
+      );
+    await call("/sign-up/email", { name: "Netral Gerbang", email, password: "Gizi1234" });
+    await db.update(users).set({ emailVerified: true }).where(eq(users.email, email));
+    const [row] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+    expect((await call("/sign-in/email", { email, password: "Gizi1234" })).status).toBe(200);
+    expect(await sessionIdsOf(row!.id)).toHaveLength(1);
+
+    await setUserStatus(admin, row!.id, { status: "SUSPENDED", reason: REASON });
+    expect(await sessionIdsOf(row!.id)).toEqual([]);
+    const refused = await call("/sign-in/email", { email, password: "Gizi1234" });
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { code?: string }).code).toBe("account_suspended");
+    expect(await sessionIdsOf(row!.id)).toEqual([]);
+  });
+});
+
+describe("revokeUserSessions", () => {
+  it("1 expired + 2 live → revoked 2, all three rows gone, other users' sessions intact, audited", async () => {
+    const tk = token("rv");
+    const admin = await newActor(tk, "ADMIN");
+    const target = await addUser(tk, "t", { role: "EDITOR" });
+    const bystander = await addUser(tk, "b");
+    await threeSessions(target);
+    const kept = await threeSessions(bystander);
+    const adminSession = await addSession(admin.id);
+
+    await expect(revokeUserSessions(admin, target)).resolves.toEqual({ revoked: 2 });
+    expect(await sessionIdsOf(target)).toEqual([]);
+    expect(await sessionIdsOf(bystander)).toEqual([...kept].sort());
+    expect(await sessionIdsOf(admin.id)).toEqual([adminSession]);
+    expect(await auditsFor(target)).toEqual([
+      {
+        actorId: admin.id,
+        action: "user.sessions_revoke",
+        entityType: "user",
+        entityId: target,
+        before: { activeSessions: 2 },
+        after: { activeSessions: 0 },
+        ip: null,
+      },
+    ]);
+    expect((await userState(target)).status).toBe("ACTIVE");
+  });
+
+  it("0 sessions → 200 { revoked: 0 } and still audited", async () => {
+    const tk = token("rv0");
+    const admin = await newActor(tk, "ADMIN");
+    const target = await addUser(tk, "t");
+    await expect(revokeUserSessions(admin, target)).resolves.toEqual({ revoked: 0 });
+    expect((await auditsFor(target)).map((row) => [row.action, row.before])).toEqual([
+      ["user.sessions_revoke", { activeSessions: 0 }],
+    ]);
   });
 });
