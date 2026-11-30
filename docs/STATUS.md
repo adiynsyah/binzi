@@ -1,9 +1,102 @@
 # Status Proyek BINZI — catatan untuk melanjutkan di chat baru
 
-> Terakhir diperbarui: 28 Nov 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
+> Terakhir diperbarui: 30 Nov 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
 > Untuk melanjutkan: buka chat baru, unggah file ini + `docs/tasks/URUTAN-KERJA.md`, lalu pakai prompt di bagian paling bawah.
 
-## Pembaruan 28 Nov 2026 — A7 S3-03 lapor gangguan + reset attempt di-merge, kartu A8 S5-06 siap (baca ini dulu, lalu 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+## Pembaruan 30 Nov 2026 — A8 S5-06 pengguna CMS di-merge (baca ini dulu, lalu 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+
+Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya. Jadwal yang berlaku tetap "Rencana UAT internal 11 Des" di Pembaruan 19 Nov.
+
+### Posisi
+- `main` = `c99f0e1` (#158). **A1–A8 selesai.** Berikutnya A9 stabilisasi + gladi UAT (kartu belum ditulis).
+- A8 (±2 hari) selesai dalam satu hari, Sen 30 Nov: tinjauan rencana, sesi agent, dua putaran tinjauan PR, verifikasi manual, merge. Tabel 19 Nov menaruh A8 di minggu Jum 4 – Kam 10 Des, jadi jadwal maju ±5 hari. Sisa sebelum pembekuan fitur Sen 7 Des: Sel 1 – Min 6 Des.
+- **Titik cek Sen 30 Nov: aman.** A1–A4 sudah di-merge sejak 22 Nov, jadi daftar B tetap berlaku. B1 (media library + sampul) terblokir: butuh A-17, H-04 R2, dan keputusan penyajian gambar, ketiganya belum ada (tugas pemilik no. 13).
+- Baseline Vitest **156 berkas / 1901 tes** (angka agent di `18c0fff`, +5 berkas / +102 tes). Sandbox Claude chat 30 Nov tetap tidak bisa memasang paket npm (registry 403, juga di VM perangkat), jadi angka ini dan uji mutasi belum diulang di sandbox. Gate audit 0 high/critical.
+- **Tanpa migrasi.** Migrasi terakhir tetap `0002_attempt_reports`; binzi-dev tidak perlu disentuh.
+- CI: `64c3897` `ci` 3m06s, `e2e` 11m01s; `18c0fff` hijau sebelum merge (durasi tidak dicatat). E2E lokal penuh 251 lulus / 14 dilewati (8,9 menit) di `64c3897`; tidak diulang setelah empat perbaikan (job `e2e` CI yang membuktikan).
+
+### Yang di-merge 30 Nov
+
+| PR | Isi |
+|---|---|
+| #158 | S5-06 pengguna CMS `/cms/pengguna` (11 commit, head `18c0fff`) |
+
+### S5-06 di-merge (#158)
+- **Gerbang masuk akun nonaktif** di `databaseHooks.session.create.before`, setelah kata sandi diperiksa: `SUSPENDED` → 403 `account_suspended` (email; Google → `?error=account_suspended`), `DELETED` → 401 identik kata sandi salah. Banner 25d di `/masuk`. Kata sandi salah tetap pesan biasa, jadi status akun tidak bisa ditebak.
+- `session.create.after` (`recordSessionLogin`): `users.last_login_at = now()` sekaligus membaca ulang status (`update … returning status`) dan menghapus sesi itu bila akun sudah bukan `ACTIVE`. Ini menutup celah serentak "masuk vs dinonaktifkan" (insert sesi yang tertahan kunci FK bisa lolos setelah admin commit).
+- Modul `user`:
+  - baca: `listUsersForCms` (hitungan tab satu statement, saringan, cari `ILIKE` dengan escape, urut "Terakhir aktif"/"Terbaru mendaftar", 25 per halaman), `getUserForCms` (detail, `capabilities`, riwayat admin maks. 20);
+  - mutasi: `changeUserRole` (Super admin), `setUserStatus`, `revokeUserSessions`. Satu transaksi: kunci aktor + target (urut id, `for update`) → baca ulang aktor (403) dan target (404) → hitung sesi hidup → diri sendiri (409, selalu sebelum peringkat) → peringkat (403) → tulis → audit `user.*` beralasan;
+  - kebijakan murni `adminLock`/`adminCapabilities`; `listUsers` lama dihapus.
+- `attempt`: `getLearnerRecordForStaff` (sumber sama dengan Nilai Saya). `recovery`: `listPendingReportsForUser`, `reporter.id` → tautan "Lihat profil" di 26b.
+- Tiga route `/api/cms/users/[userId]/{role,status,sessions}`; RBAC `/cms/pengguna` → `prefix`; `CMS_TABLE_PAGE_SIZE` 25; `formatWibActivity`.
+- Halaman `/cms/pengguna` (25a/25t) dan `/cms/pengguna/[id]` (25b) + empat dialog (ubah peran 25c, nonaktifkan 25d, aktifkan kembali, keluarkan dari semua perangkat).
+- Tes: Vitest +5 berkas / +102 tes; e2e `cms-pengguna.spec.ts` (3 tes); tes axe baru; baris `rbac.spec.ts` `/cms/pengguna/[id]`; `deleteCoursesInE2eDb` menghapus `quiz_attempt_reports` (perapian S3-03 no. 8 ✓). Uji mutasi 35 nomor (+ varian 29a/29b dan "tanpa sticky") merah sesuai prediksi.
+
+**Tinjauan rencana (Claude chat) — 9 tambahan, semua dikerjakan:**
+1. `toSQL()` verbatim; kueri riwayat menggabungkan `users "actor"`, jadi `created_at`/`id` wajib bernama tabel.
+2. Celah serentak masuk vs nonaktifkan ditutup di after-hook (di atas).
+3. `revokedSessions` / "{n} sesi diakhiri" = sesi **hidup**, sama dengan angka "Sesi aktif".
+4. Paginasi: total 0 → halaman 1, offset 0.
+5. Mutasi 27–32 (DELETED, riwayat reset milik user lain, laporan per user, filter "punya materi", target soft-deleted, after-hook).
+6. Akun `SUSPENDED` tetap bisa diubah perannya oleh Super admin.
+7. Tes yang membuktikan urutan cek: peran sebelum parse (body tidak sah tetap 403), diri sendiri sebelum peringkat.
+8. Contoh `listUsers` di `src/modules/README.md` diganti (izin satu baris).
+9. Login Google akun `DELETED` berakhir di pesan umum `google_failed` (diterima sampai B4).
+
+**Tinjauan PR putaran 1** (diff 52 berkas + 13 screenshot; tes tidak dijalankan di sandbox) — empat perbaikan, masing-masing satu commit:
+1. **Bug:** dialog Ubah peran, setelah sukses, memilih peran lama saat dibuka lagi (form di-reset dengan peran sebelum refresh; tesnya malah mengunci perilaku salah). Sekali klik bisa mengembalikan peran → `b4fda38`, reset dari props terkini setiap dialog dibuka.
+2. **360:** tabel Nilai quiz memotong kolom Dikerjakan + Aksi; "Reset…" tersembunyi di gulir samping dalam kotak → `7de64e9`, baris dua tingkat di bawah 640.
+3. **768:** saringan "Nonaktif" tersembunyi karena Urut sebaris sejak 640 → `ae5e249`, Urut di baris sendiri di bawah 1024.
+4. **1280×800:** tombol dialog Ubah peran di bawah lipatan 90dvh → `18c0fff`, kaki dialog sticky (keempat dialog).
+
+Putaran 2: keempatnya benar. Agent menemukan versi pertama no. 2 rusak (setiap kata menumpuk) dan menambah tes "baris selebar kotak".
+
+**Verifikasi manual (30 Nov, Claude chat lewat browser bawaan aplikasi desktop, DB lokal, branch `18c0fff`): langkah 1–6 kartu lolos.**
+- Empat akun uji `uji-{a,b,admin,super}.s506@example.com` dibuat lewat `/daftar` di `binzi_local` (A kini Ahli gizi). Hanya lokal; boleh dibiarkan.
+- Browser bawaan punya satu profil, jadi "jendela A dimuat ulang" diganti bukti lain: "Sesi aktif" A 1 → "Tidak ada", lalu login A ditolak. Masuk sebagai akun kedua tanpa keluar dari A lewat `POST /api/auth/sign-in/email` dengan token uji Turnstile.
+- Dialog Ubah peran dibuka lagi setelah sukses → peran baru terpilih dan bertanda "SAAT INI" (perbaikan no. 1 terbukti di browser).
+- 360: tanpa gulir samping; saringan, kartu, tombol aksi ≥ 44 px; tombol dialog 312×48 terlihat tanpa menggulir. Temuan kecil: tautan "Reset…" 46×17 px (perapian no. 5).
+
+### Keputusan pemilik 30 Nov
+1. **Rencana agent A8 disetujui** dengan 9 tambahan Claude chat (izin README satu baris diberikan).
+2. **#158 di-merge** setelah CI `18c0fff` hijau dan verifikasi manual langkah 1–6.
+3. **Cek akun SUPER_ADMIN binzi-dev dilewati dulu** (tugas no. 12 tetap terbuka). Wajib sebelum akun UAT dibuat lewat `/cms/pengguna` di Production.
+
+### Perapian putaran 2 (dari S5-06)
+1. Daftar ≥ 1024: kepala kolom "MASUK VIA" dan "TERAKHIR AKTIF" terlipat dua baris (25a satu baris); kaki paginasi di luar kotak tabel (25a di dalam).
+2. Breadcrumb ganda di detail (topbar + `ContentDocBreadcrumb`, pola editor materi). `ContentDocBreadcrumb` memakai `<a>` biasa (muat ulang penuh) dan menyeret TipTap ke bundel klien halaman detail → pindahkan ke berkas sendiri.
+3. Detail 768: breadcrumb terlipat tiga baris dan dua tombol aksi bertumpuk di kanan. 1280: gembok "Hanya Super admin" turun baris di kotak Peran.
+4. `<select>` Urut berpindah halaman saat `onChange`; tombol panah keyboard ikut memicu navigasi (WCAG 3.2.2).
+5. Target sentuh < 44 px: "Reset…"/"Lihat laporan" di 360 (46×17), "Lihat profil" di 26b.
+6. Kaki dialog sticky memakan ±165 px dari sheet 360.
+7. Setiap login ikut mencap `users.updated_at` (`$onUpdate`); kolom itu tidak dibaca di mana pun.
+8. Sisa yang diketahui: masa sesi (30 hari/8 jam) tidak dihitung ulang bila ubah peran serentak dengan login; login Google akun `DELETED` → `google_failed` (B4).
+9. Teks bantuan `npm run user:role:binzi-dev` tanpa argumen menulis contoh `npm run user:role -- …` (seharusnya `user:role:binzi-dev`).
+
+### Pelajaran 30 Nov
+1. **Tes "buka lagi setelah sukses" wajib me-render ulang dengan data hasil refresh.** Tes dialog A8 mengasersi radio lama tercentang tanpa me-render ulang, sehingga mengunci bug (pola 8 Nov no. 9).
+2. **Aksi utama di dalam wadah `overflow-x-auto` lolos dari cek gulir halaman** (21 Nov no. 8 terulang). Asersi `scrollWidth ≤ clientWidth` pada wadahnya dan posisi aksi di dalam kotak.
+3. **Strip gulir yang berbagi baris dengan kontrol lain menyembunyikan item terakhir di lebar tengah** (768) tanpa penanda. Asersikan semua item `toBeInViewport({ ratio: 1 })` di 768.
+4. **Dialog tinggi dibatasi 90dvh:** tombol kirim harus terlihat di 1280×800 tanpa menggulir isi dialog; `toBeInViewport` ikut menghitung kliping wadah.
+5. **`grid` pada `<tr>` di dalam `display: table` menyusut ke lebar minimum** (temuan agent). Ubah tabelnya ke `block` dulu dan uji lebar baris = lebar kotak.
+6. **Verifikasi manual lewat browser bawaan bisa dikerjakan Claude chat**, dengan batas satu profil (tidak ada dua akun serentak) dan pemilik yang menyalin tautan verifikasi dari terminal `npm run dev`.
+7. **Tawaran upgrade keamanan Next menghentikan agent 6 kali sebelum PR, lalu beberapa kali lagi saat perbaikan.** Biaya ini berulang di setiap sesi sampai bump diputuskan (tugas no. 9).
+
+### Tugas pemilik (bukan kode)
+Tetap dari 22 Nov no. 1–8, 22 Nov (sore) no. 9, dan 28 Nov no. 11–12 (no. 12 dilewati 30 Nov, belum selesai). Tambahan:
+
+13. **Putuskan B1 sebelum menyusun minggu Sel 1 – Min 6 Des.** B1 butuh A-17, H-04 R2, dan keputusan penyajian gambar. Pilihan: lewati B1 dan kerjakan B2 preview (±1 hari) + B3 ulangi kursus (±2 hari), yang muat sebelum pembekuan; atau selesaikan H-04 + keputusan gambar dulu.
+
+### Catatan untuk kartu berikutnya
+- **A9 stabilisasi + gladi UAT** (±2½ hari) ditulis terhadap `c99f0e1`:
+  - akun UAT per peran dibuat lewat `/cms/pengguna` di Production setelah tugas no. 12;
+  - skenario UAT admin: cari + nonaktifkan + coba masuk + aktifkan kembali, ubah peran, lapor → setujui → kerjakan ulang;
+  - cek 360/768/1280 dan checklist §12.6;
+  - ambil perapian S3-03 no. 4–6 dan S5-06 no. 5 bila ada waktu.
+- Bawa pelajaran 22 Nov no. 1–6, 22 Nov (sore) no. 1–8, 28 Nov no. 1–7, dan 30 Nov no. 1–5 ke kartu berikutnya.
+
+## Pembaruan 28 Nov 2026 — A7 S3-03 lapor gangguan + reset attempt di-merge, kartu A8 S5-06 siap (baca setelah 30 Nov, lalu 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
 
 Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya. Jadwal yang berlaku tetap "Rencana UAT internal 11 Des" di Pembaruan 19 Nov.
 
@@ -1849,13 +1942,13 @@ Rencana disetujui, dengan lima tambahan berikut (hasil tinjauan C-02/C-03, belum
   Saat integrasi: hanya error tak terduga (5xx) yang dilaporkan ke Sentry; error domain 4xx (401/403/404/409/422) tidak dilaporkan dan di log cukup satu baris tanpa stack trace.
 - [x] Konflik peer npm better-auth ↔ @babel/core@7 diselesaikan dengan overrides (PR #25) — lihat catatan keputusan.
 - [ ] Chore: `src/db/index.ts` dibuat lazy (`getDb()`) agar route tidak perlu impor dinamis seperti `src/lib/auth.ts` (A-09). Sejak A-14b, build CI butuh `DATABASE_URL` dummy karena `/belajar` mengimpor `src/db` (cek keberadaan env dijalankan saat modul dievaluasi waktu build); setelah `getDb()` lazy, dummy itu bisa dihapus dari `ci.yml`.
-- [ ] → **A8 S5-06** (kartu 28 Nov). Kartu manajemen user (ubah role): WAJIB mencabut semua sesi user tersebut — masa sesi (30 hari/8 jam) ditetapkan saat sesi dibuat. CLI `user:role` (A-12) sudah melakukannya dalam satu transaksi — pakai ulang logikanya.
+- [x] ✅ **A8 S5-06** (#158, 30 Nov): ubah peran dan nonaktifkan mencabut semua sesi dalam transaksi yang sama. Catatan asal — kartu manajemen user (ubah role): WAJIB mencabut semua sesi user tersebut — masa sesi (30 hari/8 jam) ditetapkan saat sesi dibuat. CLI `user:role` (A-12) sudah melakukannya dalam satu transaksi — pakai ulang logikanya.
 - [x] Enumerasi lewat sign-up ditutup di A-10 (`requireEmailVerification` + `customSyntheticUser`, respons identik).
 - [x] baseURL Preview mengikuti `VERCEL_BRANCH_URL` (A-10). Callback Google OAuth untuk Preview diputuskan di A-11.
 - [ ] Chore: format Prettier — drift jauh lebih luas dari `schema.test.ts`: 76 berkas di `src/` tidak lolos `prettier --check` di `main` per 17 Okt (CI tidak memeriksanya, `npm run check` juga tidak). Satu PR chore `npm run format` lalu tambah `prettier --check` ke CI — atau putuskan Prettier tidak dipakai dan hapus skrip `format`. Kerjakan di antara kartu (menyentuh banyak berkas → konflik dengan branch kartu yang terbuka).
 - [x] Saat A-13: halaman tujuan tautan verifikasi & reset (`callbackURL`/`redirectTo`), tampilan kode error `TOKEN_EXPIRED`/`INVALID_TOKEN`, dan form mengirim token Turnstile lewat header `x-captcha-response`. (PR #39)
 - [ ] Sebelum pengguna nyata: H-07 Resend + `MAIL_TRANSPORT=resend` di Vercel Production. Dengan transport `log`, tautan bertoken tercetak di log Vercel.
-- [ ] → **A8 S5-06** (kartu 28 Nov, keputusan 6). `users.last_login_at` belum diisi saat login (opsional, catatan PR #25).
+- [x] ✅ **A8 S5-06** (#158, 30 Nov): `users.last_login_at` diisi di `session.create.after`. Catatan asal — `users.last_login_at` belum diisi saat login (opsional, catatan PR #25).
 - [ ] Sebelum rilis (§14.9 "uptime monitor"): pasang uptime monitor gratis ke `/api/health` (A-18) di domain final setelah H-03.
 - [ ] Pembersihan tabel `rate_limits`: §11 menandai index `expires_at` "dibersihkan lewat cron", tetapi job-nya tidak ada di tabel §10.5. Bucket per IP+email hanya dihapus saat login sukses, jadi baris dari percobaan gagal menumpuk. Putuskan saat menambah job terjadwal berikutnya (mis. `purge-accounts`) — di luar lingkup A-18.
 - [x] Advisory braces GHSA-vfj7-8cjw-p6xm — entri dihapus di PR #70 (24 Okt): `npm audit` tidak lagi melaporkannya.
@@ -2018,41 +2111,36 @@ Rencana disetujui, dengan lima tambahan berikut (hasil tinjauan C-02/C-03, belum
 Saya sedang membangun BINZI (platform belajar gizi) dengan Next.js 16 +
 AI coding agent (Claude Code). Terlampir docs/STATUS.md dan
 docs/tasks/URUTAN-KERJA.md dari repo saya — baca keduanya sebagai konteks.
-Baca bagian "Pembaruan 28 Nov" di STATUS.md lebih dulu, lalu
-"Pembaruan 22 Nov (sore)", "Pembaruan 22 Nov", "Pembaruan 21 Nov",
-"Pembaruan 20 Nov", "Pembaruan 19 Nov", "Pembaruan 16 Nov", "Pembaruan 14 Nov",
-"Pembaruan 11 Nov", "Pembaruan 10 Nov", "Pembaruan 9 Nov",
-"Pembaruan 8 Nov", "Pembaruan 7 Nov", "Pembaruan 6 Nov", "Pembaruan 4 Nov
-malam", "Pembaruan 4 Nov", dan "Pembaruan 3 Nov 2026 — target demo 20 Nov".
+Baca bagian "Pembaruan 30 Nov" di STATUS.md lebih dulu, lalu
+"Pembaruan 28 Nov", "Pembaruan 22 Nov (sore)", "Pembaruan 22 Nov",
+"Pembaruan 21 Nov", "Pembaruan 20 Nov", "Pembaruan 19 Nov",
+"Pembaruan 16 Nov", "Pembaruan 14 Nov", "Pembaruan 11 Nov",
+"Pembaruan 10 Nov", "Pembaruan 9 Nov", "Pembaruan 8 Nov", "Pembaruan 7 Nov",
+"Pembaruan 6 Nov", "Pembaruan 4 Nov malam", "Pembaruan 4 Nov", dan
+"Pembaruan 3 Nov 2026 — target demo 20 Nov".
 Demo 20 Nov batal; jadwal yang berlaku adalah "Rencana UAT internal 11 Des"
 di Pembaruan 19 Nov, dan itu mengalahkan rencana sprint lama.
 Spesifikasi lengkap ada di docs/prd/ dan aturan agent di CLAUDE.md;
-repo publik di github.com/adiynsyah/binzi — clone untuk membaca kode,
-kartu, desain, dan meninjau PR (API GitHub sering tidak tersedia dari
-sandbox; git fetch pull/N/head tetap jalan). Repo di mesin saya ada di
-~/Project/React/binzi-new.
-Posisi terakhir (28 Nov): A1–A6 (#142, #145, #148, #150, #153, #154)
-dan A7 S3-03 lapor gangguan + /cms/reset-attempt (#156, migrasi 0002,
-binzi-dev sudah dimigrasi) di-merge; main = cf00bff; baseline Vitest
-151 / 1799 (angka agent, belum diukur ulang di sandbox).
-Kartu A8 S5-06 pengguna CMS (tanpa migrasi; gerbang masuk akun nonaktif,
-ubah peran, nonaktifkan) masuk lewat PR docs 28 Nov.
-Target UAT internal Jum 11 Des (rencana A/B/C dan urutan tarik maju di
-Pembaruan 19 Nov); jadwal maju ±5 hari dari tabel 19 Nov.
+repo publik di github.com/adiynsyah/binzi. Repo di mesin saya ada di
+~/Project/React/binzi-new dan tertaut ke project Claude "Binzi" (Link local
+folder): baca kode, kartu, desain, dan branch PR dari sana (minta akses
+folder bila belum terbaca). Sandbox chat tidak bisa memasang paket npm,
+jadi tes tidak bisa diulang di sandbox; verifikasi tampilan dan alur bisa
+lewat browser bawaan aplikasi desktop terhadap npm run dev di mesin saya.
+Posisi terakhir (30 Nov): A1–A7 (#142, #145, #148, #150, #153, #154,
+#156) dan A8 S5-06 pengguna CMS (#158, tanpa migrasi) di-merge;
+main = c99f0e1; migrasi terakhir 0002; baseline Vitest 156 / 1901
+(angka agent). Jadwal maju ±5 hari dari tabel 19 Nov; pembekuan fitur
+Sen 7 Des; UAT internal Jum 11 Des.
 Berikutnya:
-- Sesi agent A8 S5-06; rencana agent ditinjau di chat.
-- Tulis kartu A9 (stabilisasi + gladi UAT) selagi agent mengerjakan A8.
-- Tugas pemilik: lihat "Tugas pemilik (bukan kode)" di 22 Nov,
-  22 Nov (sore), dan 28 Nov, termasuk keputusan bump Next 16.4.5 dan
-  verifikasi manual S3-03.
-- Untuk tinjauan tampilan, Claude bisa menjalankan Chrome/Chromium di
-  sandbox (/usr/bin/google-chrome bila ada, atau @sparticuz/chromium) dengan
-  playwright-core dari node_modules repo untuk mengukur markup, dan
-  axe-core dari node_modules repo.
-Gate audit main: 0 excused / 0 blocking / 21 info-low-moderate. Uji
-lokal selalu dengan npm run dev:db. Branch main diproteksi (wajib PR,
-check ci + e2e) — docs juga lewat PR. Setiap kartu ditinjau terhadap
-main sebelum sesinya; rencana agent ditinjau di chat; PR ditinjau dari
-branch-nya (git fetch origin pull/N/head). Screenshot e2e diambil dengan
+- Tulis kartu A9 (stabilisasi + gladi UAT) terhadap main terbaru.
+- Keputusan pemilik: B1 (tugas no. 13), bump Next 16.4.5 (no. 9),
+  akun SUPER_ADMIN binzi-dev (no. 12), verifikasi manual S3-03 (no. 11).
+- Tugas pemilik lain: lihat "Tugas pemilik (bukan kode)" di 22 Nov,
+  22 Nov (sore), 28 Nov, dan 30 Nov.
+Gate audit main: 0 high/critical. Uji lokal selalu dengan npm run dev:db.
+Branch main diproteksi (wajib PR, check ci + e2e) — docs juga lewat PR.
+Setiap kartu ditinjau terhadap main sebelum sesinya; rencana agent ditinjau
+di chat; PR ditinjau dari branch-nya. Screenshot e2e diambil dengan
 E2E_SCREENSHOT_DIR=~/binzi-<kartu>-screenshots.
 ```

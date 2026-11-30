@@ -154,7 +154,7 @@ Jadwal dan keputusannya di `STATUS.md` (bagian "Pembaruan 3 Nov", "Pembaruan 8 N
 - [x] 🤖 [S3-01](sprint-3/S3-01-quiz-materi.md) — Quiz materi: tombol + dialog konfirmasi (7d), aturan (7e), satu soal per layar dengan navigator (7g/7u), simpan otomatis + 28c, kumpulkan, hasil & pembahasan, nilai di Daftar materi · *✅ PR #138 (19 Nov; terlambat 2 hari); perapian masuk kartu A2 (STATUS 19 Nov)*
 - [x] 👤 ~~Kartu kecil seed binzi-dev "[DEMO]"~~ — diganti (keputusan 19 Nov): kursus "[DEMO]" 2 materi + 30 soal diketik lewat CMS di Production; penonton internal
 - [x] 🤖 [S5-02](sprint-5/S5-02-final-quiz-versi-demo.md) — Final Quiz versi demo: gerbang semua materi selesai, aturan 7h, runner S3-01, hasil + Nilai Akhir 60/40, status kursus Lulus/Selesai — tanpa halaman "Nilai Saya" (dipotong 14 Nov) · *✅ PR #140 (19 Nov); tes e2e 10 quiz materi diperbaiki di #141 (bukan flaky — STATUS 19 Nov); perapian masuk kartu A2*
-- [ ] 👤 Akun demo per peran di Production (manual, keputusan 11 Nov) · *dipakai untuk UAT — sebelum A9*
+- [ ] 👤 Akun demo per peran di Production — sejak 30 Nov lewat `/cms/pengguna` (butuh satu SUPER_ADMIN binzi-dev dulu, tugas no. 12) · *dipakai untuk UAT — sebelum A9*
 - [ ] 👤 Ketik kursus "[DEMO]" lewat CMS (EDITOR) · kirim · setujui & terbitkan (ADMIN) · pasang video *unlisted* (`npm run video:youtube:binzi-dev`, `--durasi` = durasi asli) · `system_settings` ✓ 19 Nov (10/60/40) · *sebelum A9 (UAT)*
 - [x] 👤 Region fungsi Vercel → Singapura (Settings → Functions), ukur `/belajar` sebelum & sesudah (STATUS 9 Nov) · *✅ 10 Nov: `/belajar` 1,64 s → ±0,12 s (STATUS 10 Nov)*
 - [ ] ~~👤 Gladi resik · Kam 19 Nov siang~~ — diganti A9 (gladi UAT)
@@ -162,7 +162,7 @@ Jadwal dan keputusannya di `STATUS.md` (bagian "Pembaruan 3 Nov", "Pembaruan 8 N
 
 ## Jalur UAT internal 11 Des — rencana 19 Nov
 
-Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 28 Nov". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
+Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 30 Nov". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
 
 **A. Wajib untuk UAT 11 Des** (urutan pengerjaan)
 
@@ -173,7 +173,7 @@ Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", b
 - [x] 🤖 **A5** · [S6-02](sprint-6/S6-02-katalog-dan-detail-kursus.md) — katalog `/kursus` + detail `/kursus/{slug}` (7a, 7b, 7m): outline, deskripsi, CTA tamu/member, sampul placeholder; `kembali` S5-04 dan "Lihat →" 13c ke detail · *✅ PR #153 (22 Nov, tiga putaran tinjauan)*
 - [x] 🤖 **A6** · [S5-05](sprint-5/S5-05-profil-dasar.md) — profil dasar `/profil` (9c): ubah nama, ubah password, logout semua perangkat · *✅ PR #154 (22 Nov, tiga putaran tinjauan)*
 - [x] 🤖 **A7** · [S3-03](sprint-3/S3-03-lapor-gangguan-dan-reset-attempt.md) — lapor gangguan quiz (7i, 7l) + `/cms/reset-attempt` (26a–26c) · *✅ PR #156 (28 Nov, satu putaran tinjauan + satu perbaikan copy); migrasi `0002` binzi-dev ✓; perapian putaran 2 di STATUS 28 Nov*
-- [ ] 🤖 **A8** · [S5-06](sprint-5/S5-06-pengguna-cms.md) — pengguna CMS `/cms/pengguna` (25a–25d): daftar + cari + saringan, detail progres & nilai, nonaktifkan + gerbang masuk akun nonaktif, ubah peran (Super admin), riwayat admin · *±2 hari; kartu ditinjau ulang terhadap `cf00bff` (28 Nov)*
+- [x] 🤖 **A8** · [S5-06](sprint-5/S5-06-pengguna-cms.md) — pengguna CMS `/cms/pengguna` (25a–25d): daftar + cari + saringan, detail progres & nilai, nonaktifkan + gerbang masuk akun nonaktif, ubah peran (Super admin), riwayat admin · *✅ PR #158 (30 Nov, satu putaran perbaikan, tanpa migrasi); verifikasi manual 1–6 ✓; perapian putaran 2 di STATUS 30 Nov*
 - [ ] 🤖👤 **A9** — stabilisasi + gladi UAT: cek 360/768/1280, checklist §12.6, skenario UAT dijalankan sekali penuh · *±2½ hari*
 - [ ] 👤 **UAT internal putaran 1** · *Jum 11 Des*
 
