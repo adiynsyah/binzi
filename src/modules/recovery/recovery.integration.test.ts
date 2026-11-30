@@ -77,6 +77,7 @@ import {
   getAttemptReportPage,
   getAttemptReportReview,
   listAttemptReports,
+  listPendingReportsForUser,
   resetAttemptManually,
 } from "./service";
 
@@ -1185,7 +1186,8 @@ describe("getAttemptReportReview", () => {
     expect(review).toMatchObject({
       number,
       status: "PENDING",
-      reporter: { name: "Rina Peninjauan", ordinal: 2 },
+      // Card S5-06 §12: the reporter id rides along for "Lihat profil".
+      reporter: { id: fixture.member.id, name: "Rina Peninjauan", ordinal: 2 },
       categoryLabel: "Halaman error saat mengirim jawaban",
       description: REPORT.description,
       attempt: {
@@ -1222,6 +1224,55 @@ describe("getAttemptReportReview", () => {
     await expect(getAttemptReportReview(ADMIN, 2_000_000_000)).rejects.toThrow(
       NotFoundError,
     );
+  });
+});
+
+// --- S5-06 CMS user detail ---------------------------------------------------------------
+
+describe("listPendingReportsForUser (card S5-06 §6)", () => {
+  it("only PENDING, only this user's, oldest first, with the quiz id", async () => {
+    const fixture = await recoveryCourse("pr1");
+    const firstAttempt = await doLessonQuiz(fixture, 0, 2);
+    const secondAttempt = await doLessonQuiz(fixture, 1, 1);
+    const first = await createAttemptReport(fixture.member, firstAttempt, REPORT);
+    const second = await createAttemptReport(fixture.member, secondAttempt, REPORT);
+    // Another member's course + attempt (their report stays PENDING) …
+    const decidedFixture = await recoveryCourse("pr1b");
+    const decidedAttempt = await doLessonQuiz(decidedFixture, 0, 1);
+    // … and an APPROVED report of THIS user in a second course.
+    const approvedOwnFixture = await recoveryCourse("pr1c");
+    await enrollInCourse(fixture.member, approvedOwnFixture.courseId);
+    const ownApprovedAttempt = await doLessonQuiz(
+      { ...approvedOwnFixture, member: fixture.member },
+      0,
+      1,
+    );
+    const ownApproved = await createAttemptReport(fixture.member, ownApprovedAttempt, REPORT);
+    await decideAttemptReport(ADMIN, ownApproved.number, { decision: "APPROVE", reason: REASON });
+    // Another user's PENDING report.
+    const otherPending = await createAttemptReport(decidedFixture.member, decidedAttempt, REPORT);
+
+    const reports = await listPendingReportsForUser(ADMIN, { userId: fixture.member.id });
+    expect(reports.map((report) => [report.number, report.quizId])).toEqual([
+      [first.number, fixture.lessons[0]!.quizId],
+      [second.number, fixture.lessons[1]!.quizId],
+    ]);
+    expect(Object.keys(reports[0]!).sort()).toEqual(["createdAt", "number", "quizId"]);
+    expect(reports.map((report) => report.number)).not.toContain(otherPending.number);
+    expect(
+      (await listPendingReportsForUser(ADMIN, { userId: decidedFixture.member.id })).map(
+        (report) => report.number,
+      ),
+    ).toEqual([otherPending.number]);
+  });
+
+  it("EDITOR / MEMBER → 403 before parse", async () => {
+    const member = await newMember("pr2");
+    for (const actor of [EDITOR, member]) {
+      await expect(listPendingReportsForUser(actor, { bogus: 1 })).rejects.toThrow(
+        ForbiddenError,
+      );
+    }
   });
 });
 

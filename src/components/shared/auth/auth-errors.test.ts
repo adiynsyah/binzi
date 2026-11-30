@@ -62,6 +62,23 @@ describe("mapLoginError", () => {
     );
   });
 
+  it("maps account_suspended only as 403 + its stable code (S5-06)", () => {
+    expect(
+      mapLoginError({ status: 403, code: "account_suspended", message: "x" }),
+    ).toEqual({
+      kind: "account_suspended",
+      message: "Akun ini sedang dinonaktifkan.",
+    });
+    expect(mapLoginError({ status: 403 }).kind).toBe("unknown");
+    expect(mapLoginError({ status: 403, code: "ACCOUNT_SUSPENDED" }).kind).toBe(
+      "unknown",
+    );
+    // A 401 never becomes the suspended notice (status cannot be probed).
+    expect(mapLoginError({ status: 401, code: "account_suspended" }).kind).toBe(
+      "invalid_credentials",
+    );
+  });
+
   it("keeps unexpected shapes generic", () => {
     expect(mapLoginError({ status: 500 }).kind).toBe("unknown");
     expect(mapLoginError({}).kind).toBe("unknown");
@@ -106,6 +123,13 @@ describe("mapCallbackError (URL ?error= whitelist)", () => {
     expect(mapCallbackError("account_not_verified").message).toBe(
       "Email ini sudah terdaftar tetapi belum diverifikasi. Kami mengirim tautan verifikasi baru ke email tersebut — buka tautannya untuk mengaktifkan akun, lalu Anda bisa masuk dengan Google.",
     );
+  });
+
+  it("keeps account_suspended from the S5-06 sign-in gate (25d)", () => {
+    expect(mapCallbackError("account_suspended")).toEqual({
+      kind: "account_suspended",
+      message: "Akun ini sedang dinonaktifkan.",
+    });
   });
 
   it("collapses every other value — access_denied, junk — into ONE generic message that never echoes the input", () => {

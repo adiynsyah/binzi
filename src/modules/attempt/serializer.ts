@@ -819,3 +819,96 @@ export function toGradesPageDTO(input: {
   }
   return { weights: input.weights, courses };
 }
+
+// ------------------------------------------- S5-06 CMS learner record
+
+/** One course of a participant as staff see it on /cms/pengguna/[id]. */
+export type LearnerCourseDTO = {
+  title: string;
+  status: "IN_PROGRESS" | "COMPLETED" | "PASSED";
+  lessonCount: number;
+  /** Lessons with a stored quiz result. */
+  completedLessons: number;
+  /** Nilai Akhir — ordinary rounding (the Nilai Saya number); null until
+   *  the course is finished. */
+  finalScore: number | null;
+};
+
+/** One quiz row of the staff transcript (course → lessons → Final). No
+ *  attempt id, no participant href: reset eligibility is decided by the A7
+ *  pages the row links to. */
+export type LearnerQuizRowDTO = {
+  quizId: string;
+  kind: "LESSON" | "FINAL";
+  label: string;
+  /** Floored like every quiz score; null = not done. */
+  score: number | null;
+  submittedAt: string | null;
+  state: "done" | "not-started" | "locked";
+  /** A finished LIVE attempt exists. */
+  resettable: boolean;
+};
+
+export type LearnerRecordForStaffDTO = {
+  courses: LearnerCourseDTO[];
+  quizRows: LearnerQuizRowDTO[];
+};
+
+/**
+ * The CMS learner record (card S5-06 §5) from the SAME inputs as the
+ * Nilai Saya page (loadGradeCourses + live finished Final attempts), so
+ * staff see the participant's numbers. toGradesPageDTO is untouched.
+ */
+export function toLearnerRecordForStaffDTO(input: {
+  courses: readonly GradeCourseRow[];
+  finalAttempts: ReadonlyMap<string, GradeFinalAttemptInput>;
+}): LearnerRecordForStaffDTO {
+  const coursesOut: LearnerCourseDTO[] = [];
+  const quizRows: LearnerQuizRowDTO[] = [];
+  for (const course of input.courses) {
+    const finished = course.enrollmentStatus !== "IN_PROGRESS";
+    coursesOut.push({
+      title: course.courseTitle,
+      status: course.enrollmentStatus,
+      lessonCount: course.lessonCount,
+      completedLessons: course.lessons.filter((lesson) => lesson.result !== null)
+        .length,
+      finalScore:
+        finished && course.finalScorePercent !== null
+          ? Math.round(Number(course.finalScorePercent))
+          : null,
+    });
+    for (const lesson of course.lessons) {
+      if (lesson.quizId === null) continue;
+      const result = lesson.result;
+      quizRows.push({
+        quizId: lesson.quizId,
+        kind: "LESSON",
+        label: `${course.courseTitle} · Materi ${lesson.position}`,
+        score: result === null ? null : Math.floor(Number(result.scorePercent)),
+        submittedAt: result?.submittedAt?.toISOString() ?? null,
+        state: result !== null ? "done" : lesson.unlocked ? "not-started" : "locked",
+        resettable: result !== null,
+      });
+    }
+    if (course.finalQuizId !== null) {
+      const attempt = input.finalAttempts.get(course.finalQuizId);
+      quizRows.push({
+        quizId: course.finalQuizId,
+        kind: "FINAL",
+        label: `Final Quiz · ${course.courseTitle}`,
+        score:
+          attempt === undefined ? null : Math.floor(Number(attempt.scorePercent ?? 0)),
+        submittedAt: attempt?.submittedAt?.toISOString() ?? null,
+        state:
+          attempt !== undefined
+            ? "done"
+            : course.allLessonsCompleted
+              ? "not-started"
+              : "locked",
+        resettable: attempt !== undefined,
+      });
+    }
+  }
+  return { courses: coursesOut, quizRows };
+}

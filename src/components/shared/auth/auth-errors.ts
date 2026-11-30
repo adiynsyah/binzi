@@ -27,6 +27,7 @@ export type AuthNoticeKind =
   | "login_locked" // 2b: AUTH-08 bucket full (429)
   | "email_not_verified" // 2b: AUTH-03, password was correct
   | "account_not_verified" // A-11: Google identity vs unverified local account
+  | "account_suspended" // S5-06 (25d): deactivated account, password was correct
   | "signup_rate_limited" // A-09: 429 on sign-up
   | "email_send_rate_limited" // A-10: 429 on resend / forgot-password
   | "password_policy" // AUTH-01 server-side rejection
@@ -49,6 +50,7 @@ const COPY: Record<AuthNoticeKind, string> = {
     "Email Anda belum diverifikasi. Kirim ulang tautan — berlaku 24 jam.",
   account_not_verified:
     "Email ini sudah terdaftar tetapi belum diverifikasi. Kami mengirim tautan verifikasi baru ke email tersebut — buka tautannya untuk mengaktifkan akun, lalu Anda bisa masuk dengan Google.",
+  account_suspended: "Akun ini sedang dinonaktifkan.",
   signup_rate_limited:
     "Terlalu banyak percobaan pendaftaran. Coba lagi dalam 15 menit.",
   email_send_rate_limited: "Terlalu banyak permintaan. Coba lagi dalam satu jam.",
@@ -69,6 +71,11 @@ export function mapLoginError(error: AuthErrorLike): AuthNotice {
   if (error.status === 429) return notice("login_locked");
   if (error.status === 403 && error.code === "EMAIL_NOT_VERIFIED") {
     return notice("email_not_verified");
+  }
+  // S5-06: only through the stable code — a 403 with any other code stays
+  // generic. The hook answers it only AFTER a correct password (25d).
+  if (error.status === 403 && error.code === "account_suspended") {
+    return notice("account_suspended");
   }
   if (error.status === 401) return notice("invalid_credentials");
   return notice("unknown");
@@ -139,13 +146,16 @@ export function googleFailedNotice(): AuthNotice {
 
 /**
  * OAuth-callback `?error=` on /masuk and /daftar (A-11 stable codes land here
- * via errorCallbackURL). Whitelist: the two A-11 codes keep their copy;
+ * via errorCallbackURL). Whitelist: the two A-11 codes and S5-06's
+ * `account_suspended` keep their copy;
  * EVERYTHING else — `access_denied`, garbage, an attacker-crafted string —
  * gets the one generic Google-failed message. The raw value is never shown.
  */
 export function mapCallbackError(value: unknown): AuthNotice {
   if (value === "email_not_verified") return notice("email_not_verified");
   if (value === "account_not_verified") return notice("account_not_verified");
+  // S5-06: the sign-in gate's Google refusal (better-auth.ts).
+  if (value === "account_suspended") return notice("account_suspended");
   return notice("google_failed");
 }
 

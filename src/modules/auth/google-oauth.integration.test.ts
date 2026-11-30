@@ -649,6 +649,55 @@ describe("A-11 Google OAuth (PGlite, mocked provider)", () => {
   });
 });
 
+describe("S5-06 sign-in gate on the Google callback", () => {
+  it("a SUSPENDED account lands on errorCallbackURL with error=account_suspended and gets no session", async () => {
+    const email = "s506.suspended.google@example.com";
+    Object.assign(googleProfile, {
+      sub: "google-sub-s506-suspended",
+      email,
+      email_verified: true,
+    });
+    // First login creates the (active) account, then it is deactivated.
+    const first = await googleLogin("/belajar");
+    expect(first.status).toBe(302);
+    const user = await userByEmail(email);
+    await db.delete(sessions).where(eq(sessions.userId, user!.id));
+    await db
+      .update(users)
+      .set({ status: "SUSPENDED" })
+      .where(eq(users.id, user!.id));
+
+    // The app's buttons always send errorCallbackURL (login-form: /masuk).
+    const initiation = await post("/sign-in/social", {
+      provider: "google",
+      callbackURL: "/belajar",
+      errorCallbackURL: "/masuk",
+    });
+    const cookie = cookieHeaderFrom(initiation);
+    const { url } = (await initiation.json()) as { url?: string };
+    const state = new URL(url ?? "").searchParams.get("state");
+    const response = await auth.handler(
+      new Request(
+        `${BASE}/api/auth/callback/google?code=fake-code&state=${encodeURIComponent(state ?? "")}`,
+        { method: "GET", headers: { origin: BASE, cookie } },
+      ),
+    );
+
+    expect(response.status).toBe(302);
+    const location = new URL(response.headers.get("location") ?? "", BASE);
+    expect(location.pathname).toBe("/masuk");
+    expect(location.searchParams.get("error")).toBe("account_suspended");
+    expect(response.headers.get("set-cookie") ?? "").not.toContain(
+      "session_token=",
+    );
+    const left = await db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(eq(sessions.userId, user!.id));
+    expect(left).toEqual([]);
+  });
+});
+
 describe("createOAuthUserInfoGate — fail-closed branches (unit, same deps)", () => {
   it("refuses link-account when the local id is missing or unknown", async () => {
     const sentBefore = sent.length;

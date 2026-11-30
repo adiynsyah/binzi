@@ -1,15 +1,20 @@
-// /cms/pengguna placeholder (card A-15 step 11): title = the active menu
-// item's label, body "Segera hadir." — user management itself is S1 (25a).
-import { CmsPlaceholderPage } from "@/components/cms/cms-pages";
-import { getActiveCmsItem } from "@/components/cms/cms-nav";
+// /cms/pengguna (card S5-06 §9, screens 25a/25t): search, filter, and page
+// through every account. ADMIN+ here (matrix: /cms/pengguna prefix) and
+// inside the service. The URL is the contract — unknown values fall back
+// to defaults, never 400/500. No loading.tsx (decision 15).
+import { UserList } from "@/components/cms/user-list";
 import { requireRole } from "@/lib/rbac";
+import { listUsersQuery } from "@/modules/user/schema";
+import { listUsersForCms } from "@/modules/user/service";
 
-export default async function CmsPenggunaPage() {
-  // Matrix: /cms/pengguna (exact) → ADMIN+ (src/lib/rbac.ts).
+export default async function CmsPenggunaPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const sessionUser = await requireRole("ADMIN");
-  const title =
-    getActiveCmsItem("/cms/pengguna", null, sessionUser.role)?.label ??
-    "Pengguna & peran";
-
-  return <CmsPlaceholderPage title={title} />;
+  const params = await searchParams;
+  const data = await listUsersForCms(sessionUser, params);
+  const { q, saring, urut } = listUsersQuery.parse(params);
+  return <UserList data={data} state={{ q, saring, urut }} />;
 }

@@ -56,6 +56,10 @@ const PAGE_EXPECTATIONS: readonly {
   // ADMIN+
   { path: "/cms/kategori", member: 403, editor: 403, admin: 200, superAdmin: 200 },
   { path: "/cms/pengguna", member: 403, editor: 403, admin: 200, superAdmin: 200 },
+  // S5-06: the user detail (prefix rule). ADMIN+ request THEIR OWN id
+  // (from get-session, substituted below) → 200; MEMBER/EDITOR keep the
+  // literal path — their 403 comes from the role gate.
+  { path: "/cms/pengguna/[id]", member: 403, editor: 403, admin: 200, superAdmin: 200 },
   { path: "/cms/reset-attempt", member: 403, editor: 403, admin: 200, superAdmin: 200 },
   // S3-03: reset without a report — same ADMIN+ matrix (prefix rule).
   { path: "/cms/reset-attempt/baru", member: 403, editor: 403, admin: 200, superAdmin: 200 },
@@ -214,6 +218,15 @@ test.describe("status per peran", () => {
         realQuizPath = `/cms/quiz/${lessonData.data.quizId}`;
       }
 
+      // S5-06: ADMIN+ open their own user detail.
+      let ownUserPath: string | null = null;
+      if (role === "ADMIN" || role === "SUPER_ADMIN") {
+        const session = await context.request.get("/api/auth/get-session");
+        expect(session.status(), `${role} get-session`).toBe(200);
+        const userId = ((await session.json()) as { user: { id: string } }).user.id;
+        ownUserPath = `/cms/pengguna/${userId}`;
+      }
+
       try {
         for (const row of PAGE_EXPECTATIONS) {
           // S1-09 fix: the deskripsi row used to fall into realCoursePath
@@ -230,7 +243,9 @@ test.describe("status per peran", () => {
                     ? realQuizPath
                     : row.path === "/cms/reset-attempt/[nomor]"
                       ? missingReportPath
-                      : null;
+                      : row.path === "/cms/pengguna/[id]"
+                        ? ownUserPath
+                        : null;
           const path = dynamicPath ?? row.path;
           const response = await context.request.get(path, {
             maxRedirects: 0,

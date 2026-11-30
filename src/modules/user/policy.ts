@@ -64,3 +64,68 @@ export function assertMinRole(actor: Actor, min: UserRole): void {
     throw new ForbiddenError(`Aksi ini memerlukan peran ${readable}`);
   }
 }
+
+// ------------------------------------------------ card S5-06 CMS users
+
+/** The fields the admin-action policy reads, for actor and target alike. */
+export type AdminSubject = {
+  id: string;
+  role: UserRole;
+  status: "ACTIVE" | "SUSPENDED" | "DELETED";
+};
+
+export type AdminCapabilities = {
+  changeRole: boolean;
+  suspend: boolean;
+  reactivate: boolean;
+  revokeSessions: boolean;
+  /** Why nothing is possible: own account, or a target above the actor's
+   *  reach (ADMIN on ADMIN/SUPER_ADMIN, or an actor below ADMIN / not
+   *  ACTIVE). null = the actor may act on this target. */
+  locked: "SELF" | "RANK" | null;
+};
+
+/** Targets an ADMIN may act on (decision 2); SUPER_ADMIN reaches all. */
+const ADMIN_REACHABLE_ROLES: readonly UserRole[] = ["MEMBER", "EDITOR"];
+
+/** Self or rank lock — the self check ALWAYS comes first (owner addition
+ *  7), so a self-action is 409 even for an actor who could not act on
+ *  anyone. */
+export function adminLock(
+  actor: AdminSubject,
+  target: Pick<AdminSubject, "id" | "role">,
+): "SELF" | "RANK" | null {
+  if (actor.id === target.id) return "SELF";
+  if (actor.status !== "ACTIVE") return "RANK";
+  if (actor.role === "SUPER_ADMIN") return null;
+  if (actor.role === "ADMIN" && ADMIN_REACHABLE_ROLES.includes(target.role)) {
+    return null;
+  }
+  return "RANK";
+}
+
+/**
+ * The decision table of card S5-06 (decision 2) plus status — ONE pure
+ * function behind both the detail DTO (which buttons render) and every
+ * mutation (after the in-transaction re-read). The page is never the
+ * only guard.
+ * - changeRole: SUPER_ADMIN only, any target status (a suspended Admin can
+ *   still be demoted — owner addition 6);
+ * - suspend only an ACTIVE target, reactivate only a SUSPENDED one;
+ * - revokeSessions only while the target has a live session (the button;
+ *   the mutation itself accepts 0 and still audits).
+ */
+export function adminCapabilities(
+  actor: AdminSubject,
+  target: AdminSubject & { liveSessionCount: number },
+): AdminCapabilities {
+  const locked = adminLock(actor, target);
+  const free = locked === null;
+  return {
+    changeRole: free && actor.role === "SUPER_ADMIN",
+    suspend: free && target.status === "ACTIVE",
+    reactivate: free && target.status === "SUSPENDED",
+    revokeSessions: free && target.liveSessionCount > 0,
+    locked,
+  };
+}

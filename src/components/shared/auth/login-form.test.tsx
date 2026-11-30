@@ -4,6 +4,7 @@ import "../../ui/test-env";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { mapCallbackError } from "./auth-errors";
 import { LoginForm } from "./login-form";
 import { authClient } from "./auth-client";
 import { CAPTCHA_WAIT_COPY } from "./constants";
@@ -325,6 +326,37 @@ describe("LoginForm", () => {
     expect(
       screen.getByText(/Email ini sudah terdaftar tetapi belum diverifikasi/),
     ).toBeTruthy();
+  });
+
+  // ------------------------------------------------- S5-06: akun nonaktif
+
+  it("403 account_suspended → 25d banner title + fixed description; the server text never renders", async () => {
+    signInEmail.mockResolvedValue({
+      data: null,
+      error: {
+        status: 403,
+        code: "account_suspended",
+        message: "SERVER-TEXT-JANGAN-TAMPIL",
+      } as never,
+    });
+    renderForm();
+    fillValidCredentials();
+    fireEvent.click(screen.getByRole("button", { name: "Masuk" }));
+
+    expect(await screen.findByText("Akun ini sedang dinonaktifkan.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Progress dan nilai Anda tetap aman. Bila menurut Anda ini keliru, hubungi pengelola BINZI.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/SERVER-TEXT-JANGAN-TAMPIL/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim ulang tautan" })).toBeNull();
+  });
+
+  it("the Google ?error=account_suspended notice renders the same banner", () => {
+    renderForm({ initialError: mapCallbackError("account_suspended") });
+    expect(screen.getByText("Akun ini sedang dinonaktifkan.")).toBeTruthy();
+    expect(screen.getByText(/hubungi pengelola BINZI/)).toBeTruthy();
   });
 
   // ------------------------------------------------- C-08 a: captcha wait

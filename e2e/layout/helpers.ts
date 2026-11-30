@@ -480,6 +480,9 @@ export async function deleteCoursesInE2eDb(
     await sql`delete from lesson_progress where enrollment_id in
       (select id from enrollments where course_id = any(${courseIds}::uuid[]))`;
     if (quizIds.length > 0) {
+      // S3-03 reports hang off quiz_attempts (no cascade) — card S5-06.
+      await sql`delete from quiz_attempt_reports where attempt_id in
+        (select id from quiz_attempts where quiz_id = any(${quizIds}::uuid[]))`;
       await sql`delete from quiz_answers where attempt_id in
         (select id from quiz_attempts where quiz_id = any(${quizIds}::uuid[]))`;
       await sql`delete from quiz_attempts where quiz_id = any(${quizIds}::uuid[])`;

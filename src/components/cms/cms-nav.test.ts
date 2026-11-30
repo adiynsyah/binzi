@@ -108,6 +108,10 @@ describe("getActiveCmsItem", () => {
     expect(getActiveCmsItem("/cms/pengguna", null, "ADMIN")?.id).toBe(
       "pengguna",
     );
+    // Card S5-06: the user detail keeps "Pengguna & peran" active.
+    expect(getActiveCmsItem("/cms/pengguna/abc", null, "ADMIN")?.id).toBe(
+      "pengguna",
+    );
     expect(getActiveCmsItem("/cms/reset-attempt", null, "SUPER_ADMIN")?.id).toBe(
       "reset-attempt",
     );

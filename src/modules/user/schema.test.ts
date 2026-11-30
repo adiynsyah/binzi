@@ -1,9 +1,24 @@
 // Proves the input contracts are strict (A-08): privileged keys (role,
 // status, email) and image are rejected instead of silently stripped, and
-// pagination input is bounded.
+// pagination input is bounded. Card S5-06 replaced the old `listUsersInput`
+// ({ page }) with the /cms/pengguna URL contract `listUsersQuery` and added
+// the admin-action contracts.
 import { describe, expect, it } from "vitest";
 
-import { getUserInput, listUsersInput, updateNameInput, updateProfileInput } from "./schema";
+import { userRoleEnum } from "@/db/schema";
+
+import {
+  USER_ID_PATTERN,
+  USER_ROLES,
+  changeRoleInput,
+  getUserInput,
+  listUsersQuery,
+  reasonField,
+  setStatusInput,
+  updateNameInput,
+  updateProfileInput,
+  userIdInput,
+} from "./schema";
 
 const validUserId = { userId: "usr_123" };
 
@@ -113,16 +128,110 @@ describe("updateNameInput (card S5-05)", () => {
   });
 });
 
-describe("listUsersInput", () => {
-  it("defaults to page 1 and coerces numeric strings", () => {
-    expect(listUsersInput.parse({})).toEqual({ page: 1 });
-    expect(listUsersInput.parse({ page: "3" })).toEqual({ page: 3 });
+describe("listUsersQuery (card S5-06, replaces listUsersInput)", () => {
+  it("defaults everything for an empty URL", () => {
+    expect(listUsersQuery.parse({})).toEqual({
+      q: "",
+      saring: "semua",
+      urut: "aktif",
+      halaman: 1,
+    });
   });
 
-  it("rejects non-positive pages and extra keys", () => {
-    expect(listUsersInput.safeParse({ page: 0 }).success).toBe(false);
+  it("reads valid values, trims q, cuts it at 100, coerces halaman", () => {
     expect(
-      listUsersInput.safeParse({ page: 1, pageSize: 9999 }).success,
+      listUsersQuery.parse({
+        q: "  rina  ",
+        saring: "belum-verifikasi",
+        urut: "daftar",
+        halaman: "3",
+      }),
+    ).toEqual({ q: "rina", saring: "belum-verifikasi", urut: "daftar", halaman: 3 });
+    expect(listUsersQuery.parse({ q: "x".repeat(150) }).q).toHaveLength(100);
+  });
+
+  it("falls back to defaults for broken or unknown values — never throws", () => {
+    for (const raw of [
+      { saring: "admin", urut: "nama", halaman: "0" },
+      { halaman: "-2" },
+      { halaman: "abc" },
+      { halaman: "1.5" },
+      { halaman: "99999999999999999999" },
+      { q: 42, saring: 7, urut: null },
+    ]) {
+      const parsed = listUsersQuery.parse(raw);
+      expect(parsed.halaman).toBe(1);
+      expect(parsed.saring).toBe("semua");
+      expect(parsed.urut).toBe("aktif");
+    }
+    expect(listUsersQuery.parse({ q: 42 }).q).toBe("");
+  });
+
+  it("takes the first value of a repeated parameter and ignores other keys", () => {
+    expect(
+      listUsersQuery.parse({
+        q: ["satu", "dua"],
+        saring: ["staf", "member"],
+        halaman: ["2", "5"],
+        pageSize: "9999",
+      }),
+    ).toEqual({ q: "satu", saring: "staf", urut: "aktif", halaman: 2 });
+  });
+});
+
+describe("USER_ROLES / USER_ID_PATTERN", () => {
+  it("USER_ROLES equals the DB enum", () => {
+    expect([...USER_ROLES]).toEqual([...userRoleEnum.enumValues]);
+  });
+
+  it("accepts Better Auth ids and UUIDs, rejects anything else", () => {
+    for (const ok of ["Abc_123-xyz", "8f3c6a2e-1b4d-4c9a-9e7f-0a1b2c3d4e5f", "a"]) {
+      expect(USER_ID_PATTERN.test(ok), ok).toBe(true);
+    }
+    for (const bad of ["", "a b", "../x", "a/b", "x".repeat(65), "ä"]) {
+      expect(USER_ID_PATTERN.test(bad), bad).toBe(false);
+    }
+    expect(userIdInput.safeParse({ userId: "a/b" }).success).toBe(false);
+    expect(userIdInput.safeParse({ userId: "abc", x: 1 }).success).toBe(false);
+  });
+});
+
+describe("reasonField + admin action contracts", () => {
+  it("trims, then empty → 'Isi alasan…', short → min 10, long → max 1000", () => {
+    const empty = reasonField.safeParse("   ");
+    expect(empty.success).toBe(false);
+    if (!empty.success) {
+      expect(empty.error.issues[0]?.message).toBe("Isi alasan untuk melanjutkan.");
+    }
+    const short = reasonField.safeParse("pendek");
+    expect(short.success).toBe(false);
+    if (!short.success) {
+      expect(short.error.issues[0]?.message).toBe("Alasan minimal 10 karakter.");
+    }
+    const long = reasonField.safeParse("a".repeat(1001));
+    expect(long.success).toBe(false);
+    if (!long.success) {
+      expect(long.error.issues[0]?.message).toBe("Maksimal 1000 karakter.");
+    }
+    expect(reasonField.parse("  sepuluh ka  ")).toBe("sepuluh ka");
+    expect(reasonField.parse("a".repeat(1000))).toHaveLength(1000);
+  });
+
+  it("changeRoleInput / setStatusInput are strict and enumerate their values", () => {
+    const reason = "Alasan yang cukup panjang.";
+    expect(changeRoleInput.parse({ role: "EDITOR", reason })).toEqual({
+      role: "EDITOR",
+      reason,
+    });
+    expect(changeRoleInput.safeParse({ role: "GUEST", reason }).success).toBe(false);
+    expect(
+      changeRoleInput.safeParse({ role: "EDITOR", reason, userId: "x" }).success,
     ).toBe(false);
+    expect(setStatusInput.parse({ status: "SUSPENDED", reason }).status).toBe(
+      "SUSPENDED",
+    );
+    expect(setStatusInput.safeParse({ status: "DELETED", reason }).success).toBe(
+      false,
+    );
   });
 });

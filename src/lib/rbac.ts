@@ -79,7 +79,9 @@ export const ROUTE_RULES: readonly RouteRule[] = [
   { path: "/cms/media", match: "exact", minRole: "EDITOR" },
   // ADMIN+
   { path: "/cms/kategori", match: "exact", minRole: "ADMIN" },
-  { path: "/cms/pengguna", match: "exact", minRole: "ADMIN" },
+  // prefix (card S5-06 decision 15): /cms/pengguna/{id} stays ADMIN+
+  // instead of falling to the SUPER_ADMIN catch-all.
+  { path: "/cms/pengguna", match: "prefix", minRole: "ADMIN" },
   // prefix (card S3-03 decision 13): /cms/reset-attempt/baru and
   // /cms/reset-attempt/{nomor} stay ADMIN+ instead of falling to the
   // SUPER_ADMIN catch-all.

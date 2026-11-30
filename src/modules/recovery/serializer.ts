@@ -385,6 +385,7 @@ export function toReportQueueItemDTO(
 
 export type ReportReviewRow = ReportQueueRow & {
   description: string;
+  reporterId: string;
   reporterEmail: string;
   reporterOrdinal: number;
   decisionReason: string | null;
@@ -406,7 +407,7 @@ export type ReportReviewDTO = {
   number: number;
   status: ReportStatus;
   deadline: DeadlineDTO | null;
-  reporter: { name: string; email: string; ordinal: number };
+  reporter: { id: string; name: string; email: string; ordinal: number };
   createdAt: string;
   categoryLabel: string;
   description: string;
@@ -494,6 +495,7 @@ export function toReportReviewDTO(input: {
     status: row.status,
     deadline: decided ? null : toDeadline(row.createdAt, input.now),
     reporter: {
+      id: row.reporterId,
       name: row.reporterName,
       email: row.reporterEmail,
       ordinal: row.reporterOrdinal,
@@ -640,4 +642,25 @@ export function toManualQuizItems(input: {
     blockedLabel: item.blockedLabel,
     pendingReportNumber: item.pendingReportNumber,
   }));
+}
+
+// ------------------------------------------- S5-06 CMS user detail
+
+/** One PENDING report of a user, for the CMS user detail (card S5-06 §6). */
+export type PendingReportDTO = {
+  number: number;
+  quizId: string;
+  createdAt: string;
+};
+
+export function toPendingReportDTO(row: {
+  number: number;
+  quizId: string;
+  createdAt: Date;
+}): PendingReportDTO {
+  return {
+    number: row.number,
+    quizId: row.quizId,
+    createdAt: row.createdAt.toISOString(),
+  };
 }

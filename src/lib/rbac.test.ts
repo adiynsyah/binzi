@@ -56,6 +56,9 @@ const GUARDED: { path: string; min: UserRole }[] = [
   { path: "/cms/media", min: "EDITOR" },
   { path: "/cms/kategori", min: "ADMIN" },
   { path: "/cms/pengguna", min: "ADMIN" },
+  // Card S5-06: the detail page is ADMIN+ too (prefix, with separator).
+  { path: "/cms/pengguna/abc", min: "ADMIN" },
+  { path: "/cms/pengguna-x", min: "SUPER_ADMIN" },
   { path: "/cms/reset-attempt", min: "ADMIN" },
   // Card S3-03: the sub-pages are ADMIN+ too (prefix), not SUPER_ADMIN —
   // and the prefix still needs the segment separator.

@@ -62,14 +62,31 @@
 //   length-checks there), and /change-password reserves a per-user
 //   5-per-15-min bucket AFTER the session is read — anonymous callers
 //   never create bucket rows.
-import { APIError, betterAuth } from "better-auth";
+// - Card S5-06: sign-in gate for deactivated accounts, in
+//   `databaseHooks.session.create.before` — it runs AFTER the password
+//   check, so a wrong password stays the ordinary 401 and the account
+//   status cannot be probed (25d). SUSPENDED → 403 `account_suspended`
+//   (email: JSON body code; Google: `?error=account_suspended` on the
+//   errorCallbackURL); DELETED → the exact INVALID_EMAIL_OR_PASSWORD 401
+//   (B4 revisits it; a DELETED Google login ends on the generic
+//   google_failed copy). No session row is created on either path.
+//   `session.create.after` (`recordSessionLogin`) stamps
+//   `users.last_login_at = now()` (DB clock) and closes the race with a
+//   concurrent deactivation: the before-hook reads the status without a
+//   lock, so a session insert that waited on the admin transaction's row
+//   lock can land after the commit — the after-hook re-reads the status
+//   in the same UPDATE … RETURNING and deletes THAT session when the
+//   account is no longer ACTIVE. Failures are logged (one line, no email)
+//   and never fail the login. Known residue: the session WINDOW of a role
+//   change racing a login is not re-evaluated.
+import { APIError, BASE_ERROR_CODES, betterAuth } from "better-auth";
 import {
   createEmailVerificationToken,
   getSessionFromCtx,
 } from "better-auth/api";
 import type { BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import * as schema from "@/db/schema";
 import { accounts, sessions, users } from "@/db/schema";
@@ -681,6 +698,42 @@ export function createOAuthUserInfoGate(deps: AuthDeps) {
   };
 }
 
+/** Card S5-06: stable code of the deactivated-account refusal (email 403
+ *  body code and the Google `?error=` value). */
+export const ACCOUNT_SUSPENDED_CODE = "account_suspended";
+/** Server copy only — the UI maps its own (auth-errors.ts). */
+const ACCOUNT_SUSPENDED_MESSAGE = "Akun ini sedang dinonaktifkan.";
+
+/**
+ * `session.create.after` body (card S5-06, owner addition 2): stamps
+ * `last_login_at = now()` and, in the SAME statement, reads the status
+ * back. The before-hook's status read takes no lock, so a session insert
+ * that waited on an admin transaction (FOR KEY SHARE vs FOR UPDATE) may
+ * commit after that admin deactivated the account — such a session is
+ * deleted here, by its own id. Never throws: a failure is one log line
+ * (no email) and the login proceeds.
+ */
+export async function recordSessionLogin(
+  db: Db,
+  session: { id: string; userId: string },
+): Promise<void> {
+  try {
+    const rows = await db
+      .update(users)
+      .set({ lastLoginAt: sql`now()` })
+      .where(eq(users.id, session.userId))
+      .returning({ status: users.status });
+    const status = rows[0]?.status;
+    if (status !== undefined && status !== "ACTIVE") {
+      await db.delete(sessions).where(eq(sessions.id, session.id));
+    }
+  } catch (error) {
+    console.error(
+      `[auth] gagal mencatat login sesi: ${describeFailure(error)}`,
+    );
+  }
+}
+
 export function createAuthInstance(deps: AuthDeps) {
   return betterAuth({
     secret: deps.secret,
@@ -802,10 +855,27 @@ export function createAuthInstance(deps: AuthDeps) {
         create: {
           before: async (session) => {
             const rows = await deps.db
-              .select({ role: users.role })
+              .select({ role: users.role, status: users.status })
               .from(users)
               .where(eq(users.id, session.userId))
               .limit(1);
+            // Card S5-06 gate — status FIRST, then the staff window. A
+            // user that is not found keeps the previous behavior.
+            const status = rows[0]?.status;
+            if (status === "SUSPENDED") {
+              throw new APIError("FORBIDDEN", {
+                code: ACCOUNT_SUSPENDED_CODE,
+                message: ACCOUNT_SUSPENDED_MESSAGE,
+              });
+            }
+            if (status === "DELETED") {
+              // Byte-identical to a wrong password (the binzi-guard
+              // after-hook rewrites both to LOGIN_FAILED_MESSAGE).
+              throw APIError.from(
+                "UNAUTHORIZED",
+                BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD,
+              );
+            }
             const role = rows[0]?.role;
             if (role && isStaffRole(role)) {
               return {
@@ -817,6 +887,9 @@ export function createAuthInstance(deps: AuthDeps) {
               };
             }
             return undefined;
+          },
+          after: async (session) => {
+            await recordSessionLogin(deps.db, session);
           },
         },
       },

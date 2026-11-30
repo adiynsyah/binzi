@@ -12,6 +12,7 @@ import {
   reviewAccessOf,
   toFinalQuizResultDTO,
   toGradesPageDTO,
+  toLearnerRecordForStaffDTO,
   toQuizResultDTO,
   toQuizRunningDTO,
   toQuizRulesDTO,
@@ -1053,5 +1054,107 @@ describe("toGradesPageDTO", () => {
     const page = gradesPage([]);
     expect(page.weights).toEqual({ lessonPercent: 60, finalPercent: 40 });
     expect(page.courses).toEqual([]);
+  });
+});
+
+// ------------------------------------------- S5-06 CMS learner record
+describe("toLearnerRecordForStaffDTO (card S5-06 §5)", () => {
+  const submitted = new Date("2026-11-20T03:00:00.000Z");
+  const lesson = (
+    position: number,
+    result: GradeCourseRow["lessons"][number]["result"],
+    unlocked = true,
+  ): GradeCourseRow["lessons"][number] => ({
+    position,
+    title: `Materi ${position}`,
+    quizId: `quiz-l${position}`,
+    quizHref: `/belajar/k/m${position}/quiz`,
+    unlocked,
+    result,
+  });
+  const course = (over: Partial<GradeCourseRow>): GradeCourseRow => ({
+    courseId: "c1",
+    courseTitle: "Kursus Netral",
+    lessonCount: 3,
+    enrollmentStatus: "IN_PROGRESS",
+    finalScorePercent: null,
+    completedAt: null,
+    lastActivityAt: submitted,
+    finalQuizId: "quiz-final",
+    finalQuizHref: "/belajar/k/final-quiz",
+    allLessonsCompleted: false,
+    lessons: [],
+    ...over,
+  });
+
+  it("floors quiz scores, rounds Nilai Akhir (69,5 → 69 vs 69,5 → 70)", () => {
+    const dto = toLearnerRecordForStaffDTO({
+      courses: [
+        course({
+          lessonCount: 1,
+          enrollmentStatus: "PASSED",
+          finalScorePercent: "69.50",
+          allLessonsCompleted: true,
+          lessons: [lesson(1, { scorePercent: "69.50", isPassed: true, submittedAt: submitted })],
+        }),
+      ],
+      finalAttempts: new Map([
+        ["quiz-final", { scorePercent: "69.50", isPassed: true, submittedAt: submitted }],
+      ]),
+    });
+    expect(dto.courses).toEqual([
+      {
+        title: "Kursus Netral",
+        status: "PASSED",
+        lessonCount: 1,
+        completedLessons: 1,
+        finalScore: 70,
+      },
+    ]);
+    expect(dto.quizRows.map((row) => [row.kind, row.score, row.state, row.resettable])).toEqual([
+      ["LESSON", 69, "done", true],
+      ["FINAL", 69, "done", true],
+    ]);
+    expect(dto.quizRows[1]?.label).toBe("Final Quiz · Kursus Netral");
+    expect(dto.quizRows[0]?.label).toBe("Kursus Netral · Materi 1");
+    expect(dto.quizRows[0]?.submittedAt).toBe(submitted.toISOString());
+  });
+
+  it("states: done / not-started / locked; Final locked until every lesson is done; no hrefs or attempt ids", () => {
+    const dto = toLearnerRecordForStaffDTO({
+      courses: [
+        course({
+          finalScorePercent: "88.00", // IN_PROGRESS: never shown
+          lessons: [
+            lesson(1, { scorePercent: "40.00", isPassed: false, submittedAt: submitted }),
+            lesson(2, null, true),
+            lesson(3, null, false),
+          ],
+        }),
+      ],
+      finalAttempts: new Map(),
+    });
+    expect(dto.courses[0]?.finalScore).toBeNull();
+    expect(dto.courses[0]?.completedLessons).toBe(1);
+    expect(dto.quizRows.map((row) => [row.label, row.state, row.score, row.resettable])).toEqual([
+      ["Kursus Netral · Materi 1", "done", 40, true],
+      ["Kursus Netral · Materi 2", "not-started", null, false],
+      ["Kursus Netral · Materi 3", "locked", null, false],
+      ["Final Quiz · Kursus Netral", "locked", null, false],
+    ]);
+    for (const row of dto.quizRows) {
+      expect(Object.keys(row).sort()).toEqual(
+        ["kind", "label", "quizId", "resettable", "score", "state", "submittedAt"],
+      );
+    }
+    expect(JSON.stringify(dto)).not.toContain("/belajar/");
+
+    const ready = toLearnerRecordForStaffDTO({
+      courses: [course({ allLessonsCompleted: true, lessons: [] })],
+      finalAttempts: new Map(),
+    });
+    expect(ready.quizRows).toEqual([
+      expect.objectContaining({ kind: "FINAL", state: "not-started", resettable: false }),
+    ]);
   });
 });

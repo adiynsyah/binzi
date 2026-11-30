@@ -18,6 +18,7 @@ import {
   recordLessonQuizResult,
 } from "@/modules/progress/service";
 import { getScoreWeights, type ScoreWeights } from "@/modules/quiz/service";
+import { userIdInput } from "@/modules/user/schema";
 
 import type {
   SaveQuizAnswerInput,
@@ -25,7 +26,7 @@ import type {
   StartQuizInput,
   SubmitQuizInput,
 } from "./schema";
-import { assertMemberRole, withinTolerance } from "./policy";
+import { assertAdminRole, assertMemberRole, withinTolerance } from "./policy";
 import {
   findAttemptForUpdate,
   finalizeAttempt,
@@ -50,6 +51,7 @@ import {
 import {
   toFinalQuizResultDTO,
   toGradesPageDTO,
+  toLearnerRecordForStaffDTO,
   toQuizResultDTO,
   toQuizRunningDTO,
   toQuizRulesDTO,
@@ -60,6 +62,9 @@ import {
   type GradeLessonRowDTO,
   type GradeResultDTO,
   type GradesPageDTO,
+  type LearnerCourseDTO,
+  type LearnerQuizRowDTO,
+  type LearnerRecordForStaffDTO,
   type LessonQuizPageDTO,
   type QuizResultDTO,
   type QuizResultItemDTO,
@@ -76,6 +81,9 @@ export type {
   GradeLessonRowDTO,
   GradeResultDTO,
   GradesPageDTO,
+  LearnerCourseDTO,
+  LearnerQuizRowDTO,
+  LearnerRecordForStaffDTO,
   LessonQuizPageDTO,
   QuizResultDTO,
   QuizResultItemDTO,
@@ -745,4 +753,35 @@ export async function getGradesPage(actor: SessionUser): Promise<GradesPageDTO> 
     finalAttempts,
     weights,
   });
+}
+
+// ------------------------------------------- S5-06 CMS learner record
+
+/**
+ * A participant's progress & grades for /cms/pengguna/[id] (card S5-06
+ * §5) — ADMIN+ (role first, then parse). One number, one source: the
+ * course context is loadGradeCourses for THAT user, the Final scores are
+ * their finished LIVE attempts (reset_at IS NULL), exactly what their own
+ * Nilai Saya reads.
+ */
+export async function getLearnerRecordForStaff(
+  actor: SessionUser,
+  input: unknown,
+): Promise<LearnerRecordForStaffDTO> {
+  assertAdminRole(actor);
+  const { userId } = userIdInput.parse(input);
+  const courses = await loadGradeCourses(db, userId);
+  const finalQuizIds = courses
+    .map((course) => course.finalQuizId)
+    .filter((id): id is string => id !== null);
+  const finalAttemptRows =
+    finalQuizIds.length > 0
+      ? await selectFinalAttemptResults(userId, finalQuizIds)
+      : [];
+  // First row per quiz = highest attempt number (getGradesPage rule).
+  const finalAttempts = new Map<string, (typeof finalAttemptRows)[number]>();
+  for (const row of finalAttemptRows) {
+    if (!finalAttempts.has(row.quizId)) finalAttempts.set(row.quizId, row);
+  }
+  return toLearnerRecordForStaffDTO({ courses, finalAttempts });
 }
