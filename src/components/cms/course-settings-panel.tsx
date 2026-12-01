@@ -39,6 +39,7 @@ import {
 import type { CmsCourseBuilderDTO, PublishChecklist } from "@/modules/course/service";
 
 import type { SettingsValues } from "./course-builder";
+import { CourseCoverBlock } from "./course-cover-block";
 import { PublishChecklistRow } from "./course-publish-dialogs";
 
 export type CourseSettingsPanelProps = {
@@ -294,6 +295,10 @@ export function CourseSettingsPanel({
             ))}
           </dl>
 
+          {/* 21g SAMPUL (card S1-06) — saved on its own endpoint, not by
+              this form's "Simpan". */}
+          <CourseCoverBlock course={course} editable />
+
           <ChecklistBlock checklist={checklist} />
         </form>
       ) : (
@@ -339,6 +344,9 @@ export function CourseSettingsPanel({
               </div>
             ))}
           </dl>
+          <div className="mt-5">
+            <CourseCoverBlock course={course} editable={false} />
+          </div>
           <ChecklistBlock checklist={checklist} />
         </>
       )}

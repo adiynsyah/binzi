@@ -13,7 +13,7 @@ import type {
 import type { LessonOutlineItemDTO } from "@/modules/lesson/service";
 
 // Card S1-02: the DRAFT builder (heading row + Simpan outside the form,
-// empty outline, checklist "m / 6"), the save flow (PATCH → reset to the
+// empty outline, checklist "m / 7"), the save flow (PATCH → reset to the
 // SAVED values, success banner, router.refresh, and focus RETURNING to
 // "Simpan" — review item 9), server field errors with the form-order
 // focus pass, the 409 lock message, generic failures, and the §6
@@ -91,6 +91,7 @@ function checklistFixture(): PublishChecklist {
       { key: "summary", label: "Ringkasan", met: true },
       { key: "slug", label: "Slug unik", met: true },
       { key: "description", label: "Deskripsi lengkap", met: false },
+      { key: "cover", label: "Sampul + teks alternatif", met: false },
       {
         key: "lessons",
         label: "Semua materi lengkap (teks + quiz)",
@@ -99,9 +100,10 @@ function checklistFixture(): PublishChecklist {
       { key: "final-quiz", label: "Final Quiz ≥ 3 soal", met: false },
     ],
     met: 3,
-    total: 6,
+    total: 7,
     missing: [
       "Deskripsi lengkap",
+      "Sampul + teks alternatif belum dipasang",
       "Semua materi lengkap (teks + quiz)",
       "Final Quiz ≥ 3 soal",
     ],
@@ -164,8 +166,8 @@ describe("CourseBuilder", () => {
       expect(
         screen.getByText(/Sudah disiapkan kosong — minimum 3 soal/),
       ).toBeTruthy();
-      expect(screen.getByText("3 / 6")).toBeTruthy();
-      expect(screen.getByText("3 hal perlu dilengkapi")).toBeTruthy();
+      expect(screen.getByText("3 / 7")).toBeTruthy();
+      expect(screen.getByText("4 hal perlu dilengkapi")).toBeTruthy();
 
       // DRAFT: the Final Quiz block's door says "Sunting" (S1-09 §5).
       expect(
@@ -523,7 +525,7 @@ describe("CourseBuilder", () => {
       expect(screen.queryByLabelText("Judul kursus")).toBeNull();
       // Outline rows and the checklist are still shown.
       expect(screen.getByText("1 · Materi pertama")).toBeTruthy();
-      expect(screen.getByText("3 / 6")).toBeTruthy();
+      expect(screen.getByText("3 / 7")).toBeTruthy();
     });
   });
 
