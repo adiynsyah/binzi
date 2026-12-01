@@ -27,6 +27,7 @@
     "db:migrate:binzi-dev": "tsx scripts/binzi-dev.ts migrate",
     "user:role:binzi-dev": "tsx scripts/binzi-dev.ts set-role",
     "video:youtube:binzi-dev": "tsx scripts/binzi-dev.ts set-video",
+    "storage:check": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/storage-check.ts",
     "format": "prettier --write .",
     "check": "npm run typecheck && npm run lint && npm run test && npm run lint:hex",
     "prepare": "git config core.hooksPath .githooks"
@@ -41,6 +42,7 @@
     "@tiptap/pm": "3.32.0",
     "@tiptap/react": "3.32.0",
     "@tiptap/starter-kit": "3.32.0",
+    "aws4fetch": "1.0.20",
     "better-auth": "1.7.7",
     "class-variance-authority": "0.7.1",
     "cn": "0.4.0",

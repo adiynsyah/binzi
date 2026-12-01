@@ -39,3 +39,6 @@ yarn-error.log*
 
 # local-only Claude Code settings (project settings.json and .githooks/ stay tracked)
 .claude/settings.local.json
+
+# storage:check --keep bookkeeping (card A-17)
+.storage-check-keys.json
