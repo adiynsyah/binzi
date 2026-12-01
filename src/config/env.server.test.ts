@@ -116,7 +116,7 @@ describe('server env schema', () => {
     })
 
     it('rejects a malformed R2_ACCOUNT_ID without echoing its value', async () => {
-      const malformed = '0123456789ABCDEF0123456789ABCDEF'
+      const malformed = 'AB'.repeat(16)
       stubR2({ ...R2_VALID, R2_ACCOUNT_ID: malformed })
       const error = await importError()
       expect(error?.message).toMatch(/R2_ACCOUNT_ID: must be 32 lowercase hex characters/)
