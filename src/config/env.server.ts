@@ -2,6 +2,8 @@ import 'server-only'
 
 import { z } from 'zod'
 
+import { R2_ACCOUNT_ID_PATTERN, R2_BUCKET_PATTERN } from '@/lib/storage-core'
+
 // Server-only environment variables.
 //
 // The `server-only` guard turns any import from a Client Component (direct or
@@ -25,6 +27,13 @@ const mailTransportSchema = z.preprocess(
   z.enum(['log', 'resend'], { error: 'must be "log" or "resend"' }).optional(),
 )
 
+// Shape-checked optional string; the message describes the expected shape
+// and never contains the value.
+const optionalEnvPattern = (pattern: RegExp, message: string) =>
+  z.preprocess(emptyAsUndefined, z.string().trim().regex(pattern, { error: message }).optional())
+
+const R2_KEYS = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'] as const
+
 const serverEnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -45,11 +54,12 @@ const serverEnvSchema = z
     GOOGLE_CLIENT_SECRET: optionalEnvString, // H-06; required from A-11
     TURNSTILE_SECRET_KEY: optionalEnvString, // H-05
 
-    // Storage (Cloudflare R2) — H-04; required from A-17.
-    R2_ACCOUNT_ID: optionalEnvString,
+    // Storage (Cloudflare R2) — H-04. Optional; all four or none (A-17).
+    // Required by features that store files (B1, S1-05).
+    R2_ACCOUNT_ID: optionalEnvPattern(R2_ACCOUNT_ID_PATTERN, 'must be 32 lowercase hex characters'),
     R2_ACCESS_KEY_ID: optionalEnvString,
     R2_SECRET_ACCESS_KEY: optionalEnvString,
-    R2_BUCKET: optionalEnvString,
+    R2_BUCKET: optionalEnvPattern(R2_BUCKET_PATTERN, 'must be a valid R2 bucket name'),
 
     // Observability & ops.
     SENTRY_AUTH_TOKEN: optionalEnvString, // H-09; CI/Vercel only, never required locally
@@ -64,6 +74,16 @@ const serverEnvSchema = z
             path: [key],
             message: 'required when MAIL_TRANSPORT=resend',
           })
+        }
+      }
+    }
+
+    // All four R2_* or none: a half-configured storage must fail at startup,
+    // not on the first upload.
+    if (R2_KEYS.some((key) => env[key] !== undefined)) {
+      for (const key of R2_KEYS) {
+        if (env[key] === undefined) {
+          ctx.addIssue({ code: 'custom', path: [key], message: 'required when any R2_* is set' })
         }
       }
     }
