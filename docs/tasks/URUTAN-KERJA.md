@@ -47,7 +47,7 @@ Belum butuh secret apa pun.
 
 Semua bisa tanpa domain; kamu memakai `localhost` dan URL bawaan Vercel. Diakhiri H-10: semua kredensial masuk ke `.env.local`, Vercel, dan GitHub. Email belum dikirim sungguhan — `MAIL_TRANSPORT=log` mencetaknya ke terminal.
 
-- [ ] **8.** 👤 Kamu · [H-04](fase-0/H-04-cloudflare-r2-bucket-dan-token.md) — Cloudflare R2: bucket & token *(metode pembayaran ✓ 14 Nov; bucket + token belum)*
+- [x] **8.** 👤 Kamu · [H-04](fase-0/H-04-cloudflare-r2-bucket-dan-token.md) — Cloudflare R2: bucket & token *(✅ 1 Des: `binzi-media-dev` + `binzi-media-prod`, token khusus bucket dev; `R2_*` di `.env.local` dan Vercel)*
 - [ ] **9.** 👤 Kamu · [H-05](fase-0/H-05-cloudflare-turnstile.md) — Cloudflare Turnstile
 - [ ] **10.** 👤 Kamu · [H-06](fase-0/H-06-google-oauth-client.md) — Google OAuth client
 - [ ] **11.** 👤 Kamu · [H-08](fase-0/H-08-vercel-hubungkan-repo.md) — Vercel: hubungkan repo
@@ -81,7 +81,7 @@ Kerangka halaman publik, member, CMS, lalu keamanan, storage, cron, dan tes otom
 - [ ] **24.** 🤖 Agent · [A-15](fase-0/A-15-kerangka-layout-cms.md) — Kerangka layout CMS
 - [ ] **25.** 🤖 Agent · [A-16](fase-0/A-16-header-keamanan-dan-proposal-csp.md) — Header keamanan & proposal CSP
 - [ ] **25b.** 🤖 Agent · [A-16b](fase-0/A-16b-penegakan-csp.md) — Penegakan CSP (opsi b+)
-- [ ] **26.** 🤖 Agent · [A-17](fase-0/A-17-lapisan-storage-r2.md) — Lapisan storage R2
+- [x] **26.** 🤖 Agent · [A-17](fase-0/A-17-lapisan-storage-r2.md) — Lapisan storage R2 *(✅ PR #162, 1 Des)*
 - [ ] **27.** 🤖 Agent · [A-18](fase-0/A-18-health-check-dan-cron-keep-alive.md) — Health check & cron keep-alive
 - [ ] **28.** 🤖 Agent · [A-19](fase-0/A-19-e2e-baseline-playwright.md) — E2E: harness Playwright & alur auth/RBAC (sebelum sesi: Docker menyala)
 - [ ] **28b.** 🤖 Agent · [A-19b](fase-0/A-19b-e2e-tata-letak-dan-aksesibilitas.md) — E2E: tata letak per lebar & aksesibilitas
@@ -134,8 +134,8 @@ Kartu ditulis di Claude chat menjelang sesinya, terhadap kode `main` terbaru. Re
 - [x] 🤖 [S1-04](sprint-1/S1-04-editor-materi-dan-deskripsi.md) — Editor materi (teks) + deskripsi kursus, simpan manual (tanpa auto-save, keputusan 3 Nov) · *✅ PR #116*
 - [ ] 🤖 S1-05 — Unggah video materi ke R2 + mesin file untuk kontrol 29a *(butuh H-04 + A-17 + S2-02b; kartu belum ditulis)* · *setelah demo — demo memakai video YouTube ([rencana](../decisions/video-sumber.md))*
 - [ ] 🤖 S2-02b — Kontrol 29a + antarmuka `PlayerEngine` di atas mesin YouTube berkontrol tersembunyi, menggantikan kontrol bawaan S2-02 *(kartu belum ditulis; [rencana](../decisions/video-sumber.md) bagian 3a–3c)* · *setelah demo, sebelum S1-05*
-- [ ] 🤖 S1-06 — Media library *(butuh A-17 + keputusan penyajian gambar; kartu belum ditulis)* · *setelah demo*
-- [ ] 🤖 S1-07 — Pemilih gambar, sampul, pemakaian aset *(kartu belum ditulis)* · *setelah demo; menyalakan lagi syarat sampul*
+- [x] 🤖 [S1-06](sprint-1/S1-06-media-library-dan-sampul.md) — Media library + sampul kursus (B1) · *✅ PR #164 (1 Des); migrasi `0003` binzi-dev ✓*
+- [ ] 🤖 S1-07b — Gambar di isi materi/deskripsi lewat editor (24d "Sisipkan gambar") *(sampul + syarat sampul sudah di S1-06; kartu belum ditulis)* · *putaran 2, kecuali ada waktu sebelum 7 Des*
 - [ ] 🤖 Impor soal CSV (22c) — memakai aturan soal S1-09 *(kartu belum ditulis)* · *setelah demo; slot Sen 9 dipakai Beranda versi demo (keputusan 8 Nov)*
 - [x] 🤖 [S1-08](sprint-1/S1-08-kirim-dan-terbitkan.md) — Kirim & terbitkan, versi demo: Kirim (EDITOR) → antrean `/cms/konten` → Setujui & terbitkan (ADMIN+) di builder, tanpa `NEEDS_REVISION` · *✅ PR #129 (10 Nov); perapian setelah demo (STATUS 10 Nov)* *(versi lengkap butuh PRD v1.6, setelah demo)*
 
@@ -154,7 +154,7 @@ Jadwal dan keputusannya di `STATUS.md` (bagian "Pembaruan 3 Nov", "Pembaruan 8 N
 - [x] 🤖 [S3-01](sprint-3/S3-01-quiz-materi.md) — Quiz materi: tombol + dialog konfirmasi (7d), aturan (7e), satu soal per layar dengan navigator (7g/7u), simpan otomatis + 28c, kumpulkan, hasil & pembahasan, nilai di Daftar materi · *✅ PR #138 (19 Nov; terlambat 2 hari); perapian masuk kartu A2 (STATUS 19 Nov)*
 - [x] 👤 ~~Kartu kecil seed binzi-dev "[DEMO]"~~ — diganti (keputusan 19 Nov): kursus "[DEMO]" 2 materi + 30 soal diketik lewat CMS di Production; penonton internal
 - [x] 🤖 [S5-02](sprint-5/S5-02-final-quiz-versi-demo.md) — Final Quiz versi demo: gerbang semua materi selesai, aturan 7h, runner S3-01, hasil + Nilai Akhir 60/40, status kursus Lulus/Selesai — tanpa halaman "Nilai Saya" (dipotong 14 Nov) · *✅ PR #140 (19 Nov); tes e2e 10 quiz materi diperbaiki di #141 (bukan flaky — STATUS 19 Nov); perapian masuk kartu A2*
-- [ ] 👤 Akun demo per peran di Production — sejak 30 Nov lewat `/cms/pengguna` (butuh satu SUPER_ADMIN binzi-dev dulu, tugas no. 12) · *dipakai untuk UAT — sebelum A9*
+- [ ] 👤 Akun demo per peran di Production — lewat `/cms/pengguna` (SUPER_ADMIN binzi-dev ✓ 1 Des) · *dipakai untuk UAT — sebelum A9*
 - [ ] 👤 Ketik kursus "[DEMO]" lewat CMS (EDITOR) · kirim · setujui & terbitkan (ADMIN) · pasang video *unlisted* (`npm run video:youtube:binzi-dev`, `--durasi` = durasi asli) · `system_settings` ✓ 19 Nov (10/60/40) · *sebelum A9 (UAT)*
 - [x] 👤 Region fungsi Vercel → Singapura (Settings → Functions), ukur `/belajar` sebelum & sesudah (STATUS 9 Nov) · *✅ 10 Nov: `/belajar` 1,64 s → ±0,12 s (STATUS 10 Nov)*
 - [ ] ~~👤 Gladi resik · Kam 19 Nov siang~~ — diganti A9 (gladi UAT)
@@ -162,7 +162,7 @@ Jadwal dan keputusannya di `STATUS.md` (bagian "Pembaruan 3 Nov", "Pembaruan 8 N
 
 ## Jalur UAT internal 11 Des — rencana 19 Nov
 
-Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 30 Nov". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
+Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 1 Des". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
 
 **A. Wajib untuk UAT 11 Des** (urutan pengerjaan)
 
@@ -186,7 +186,7 @@ Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", b
 
 **B. Cadangan** — hanya bila A selesai lebih cepat; urutannya tetap:
 
-- [ ] 🤖 **B1** · S1-06 + S1-07 — media library + pemilih sampul (24a–24d) · *±3 hari*
+- [x] 🤖 **B1** · [S1-06](sprint-1/S1-06-media-library-dan-sampul.md) — media library + sampul kursus (24a–24d) · *✅ PR #164 (1 Des, satu hari); gambar di isi editor → S1-07b*
 - [ ] 🤖 **B2** · S6-03 — preview materi 1 tanpa login (7c) · *±1 hari*
 - [ ] 🤖 **B3** · S5-07 — ulangi kursus (7k, 16a) · *±2 hari*
 - [ ] 🤖 **B4** · S5-08 — hapus akun + unduh data (9e) · *±2 hari*
