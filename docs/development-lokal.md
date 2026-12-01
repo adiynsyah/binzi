@@ -113,6 +113,30 @@ Untuk binzi-dev (Production), pemilik menjalankan
 — pembungkusnya sama dengan `user:role:binzi-dev` (target dicetak duluan,
 `.env.local` tidak pernah ikut).
 
+## Storage R2
+
+`R2_*` di `.env.local` bersifat opsional, tetapi harus **keempatnya atau
+tidak sama sekali**. Tanpa `R2_*` aplikasi tetap jalan; hanya fitur yang
+menyimpan file yang gagal dengan "Penyimpanan file belum dikonfigurasi."
+(kartu A-17).
+
+```
+npm run storage:check
+```
+
+- Menguji bucket `binzi-media-dev` dalam delapan langkah: unggah dari server,
+  GET tanpa tanda tangan ditolak (V-07), presigned GET, presigned GET
+  kedaluwarsa ditolak, presigned PUT, PUT dengan ukuran/tipe lain ditolak,
+  lalu semua objek uji dihapus. Exit 0 bila semua ✓.
+- Hanya mau berjalan terhadap bucket berakhiran `-dev`; selain itu berhenti
+  sebelum request pertama. Output tidak memuat rahasia atau URL bertanda
+  tangan.
+- `npm run storage:check -- --keep`: objek langkah 2 dibiarkan, dan URL
+  **tanpa** tanda tangannya dicetak untuk cek V-07 manual (buka di jendela
+  penyamaran → harus galat XML, bukan isi file). Kuncinya dicatat di
+  `.storage-check-keys.json` (lokal, di-ignore).
+- `npm run storage:check -- --cleanup`: menghapus objek yang dicatat `--keep`.
+
 ## Reset data demo lokal
 
 `docker rm -f binzi-local-db` lalu ulangi setup dari langkah 1. Perhatian:
