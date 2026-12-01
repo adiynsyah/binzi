@@ -232,6 +232,8 @@ test("sampul: pilih → 7 / 7 → terbit → katalog, detail, dasbor; hapus terl
     await picker.getByRole("button", { name: "Pasang sampul" }).click();
     await expect(picker).toBeHidden();
     await expect(page.getByText("7 / 7")).toBeVisible();
+    // Review PR 164: the trigger left the DOM — focus goes to "Ganti".
+    await expect(page.getByRole("button", { name: "Ganti" })).toBeFocused();
     await expect(page.getByRole("img", { name: "Gradasi netral sebagai sampul kursus" })).toBeVisible();
     await maybeScreenshot(page, "s1-06-sampul-terisi", testInfo.project.name);
   });
@@ -312,6 +314,8 @@ test("sampul: pilih → 7 / 7 → terbit → katalog, detail, dasbor; hapus terl
     await page.goto(`/cms/kursus/${draft.courseId}`);
     await page.getByRole("button", { name: "Lepas" }).click();
     await expect(page.getByRole("button", { name: "+ Pilih dari media" })).toBeVisible();
+    // Review PR 164: "Lepas" left the DOM — focus goes to the empty block.
+    await expect(page.getByRole("button", { name: "+ Pilih dari media" })).toBeFocused();
 
     await page.goto(`/cms/media?q=${encodeURIComponent(`${t}-draf`)}&aset=${draftAsset}`);
     await page.getByRole("complementary", { name: "Detail aset" }).getByRole("button", { name: "Hapus…" }).click();

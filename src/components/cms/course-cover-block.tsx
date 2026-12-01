@@ -11,7 +11,7 @@
  * <form>.
  */
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { CmsCourseBuilderDTO } from "@/modules/course/service";
@@ -39,6 +39,24 @@ export function CourseCoverBlock({
   const [error, setError] = useState<string | null>(null);
   const cover = course.cover;
 
+  // Focus after a change (review PR 164): the control that triggered it
+  // leaves the DOM once router.refresh() re-renders the block, so focus
+  // would fall to the top of the page. "Pasang sampul" → "Ganti";
+  // "Lepas" → "+ Pilih dari media". Applied only once the refreshed
+  // props show the new state.
+  const [focusAfter, setFocusAfter] = useState<"ganti" | "pilih" | null>(null);
+  const gantiRef = useRef<HTMLButtonElement>(null);
+  const pilihRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusAfter === "ganti" && cover !== null && gantiRef.current) {
+      gantiRef.current.focus();
+      setFocusAfter(null);
+    } else if (focusAfter === "pilih" && cover === null && pilihRef.current) {
+      pilihRef.current.focus();
+      setFocusAfter(null);
+    }
+  }, [focusAfter, cover]);
+
   async function setCover(choice: { mediaId: string; altText: string }): Promise<string | null> {
     try {
       const response = await fetch(`/api/cms/courses/${course.id}/cover`, {
@@ -48,6 +66,7 @@ export function CourseCoverBlock({
       });
       if (!response.ok) return errorMessageOf(response);
       setError(null);
+      setFocusAfter("ganti");
       router.refresh();
       return null;
     } catch {
@@ -60,8 +79,12 @@ export function CourseCoverBlock({
     setError(null);
     try {
       const response = await fetch(`/api/cms/courses/${course.id}/cover`, { method: "DELETE" });
-      if (response.ok) router.refresh();
-      else setError(await errorMessageOf(response));
+      if (response.ok) {
+        setFocusAfter("pilih");
+        router.refresh();
+      } else {
+        setError(await errorMessageOf(response));
+      }
     } catch {
       setError("Sampul gagal dilepas. Periksa koneksi, lalu coba lagi.");
     }
@@ -102,7 +125,13 @@ export function CourseCoverBlock({
             {cover.alt}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" size="md" onClick={() => setPickerOpen(true)}>
+            <Button
+              ref={gantiRef}
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => setPickerOpen(true)}
+            >
               Ganti
             </Button>
             <Button
@@ -119,6 +148,7 @@ export function CourseCoverBlock({
         </div>
       ) : (
         <button
+          ref={pilihRef}
           type="button"
           onClick={() => setPickerOpen(true)}
           className="mt-3 grid min-h-[110px] w-full place-items-center rounded-card border border-dashed border-border-dashed bg-surface-2 text-sm font-bold text-text hover:bg-fill"

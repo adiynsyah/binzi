@@ -11,9 +11,11 @@
  * re-checks everything from the bytes (magic bytes, size, dimensions, alt)
  * and its message is what the row shows.
  *
- * Copy: 24c with "5 MB" → "4 MB" (decision 2); the video half of the hint
- * and the WEBP sentence are not rendered (decisions 4 and 15); the upload
- * button label is an agent proposal (listed in the PR).
+ * Copy: 24c with "5 MB" → "4 MB" (decision 2); the video half of the hint,
+ * the WEBP sentence and the "Video tetap bisa diunggah dari editor materi"
+ * sentence are not rendered (decisions 4 and 15 — video upload does not
+ * exist yet, S1-05; review PR 164); the upload button label is an agent
+ * proposal (listed in the PR).
  */
 import { useId, useRef, useState } from "react";
 
@@ -244,8 +246,7 @@ export function MediaUploadDialog({
         ) : null}
 
         <p className="mt-4 rounded-card border border-dashed border-border-dashed px-4 py-3 text-sm text-text-muted">
-          Teks alt diminta di sini karena gambar tanpa alt tidak lolos checklist terbit. Video
-          tetap bisa diunggah dari editor materi — keduanya masuk ke library yang sama.
+          Teks alt diminta di sini karena gambar tanpa alt tidak lolos checklist terbit.
         </p>
 
         <div className="mt-5 flex flex-wrap justify-end gap-3">

@@ -127,3 +127,37 @@ describe("CourseCoverBlock", () => {
     });
   });
 });
+
+describe("CourseCoverBlock focus after a change (review PR 164)", () => {
+  it("Lepas → once the refreshed props have no cover, focus lands on '+ Pilih dari media'", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: {} }), { status: 200 }));
+    const { rerender } = render(<CourseCoverBlock course={{ id: COURSE_ID, cover: COVER }} editable />);
+    fireEvent.click(screen.getByRole("button", { name: "Lepas" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    rerender(<CourseCoverBlock course={{ id: COURSE_ID, cover: null }} editable />);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "+ Pilih dari media" })),
+    );
+  });
+
+  it("Pasang sampul → once the refreshed props carry the cover, focus lands on 'Ganti'", async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.startsWith("/api/cms/media")
+        ? new Response(
+            JSON.stringify({ data: [image("11111111-1111-4111-8111-111111111111", "satu.png", "Alt satu")] }),
+            { status: 200 },
+          )
+        : new Response(JSON.stringify({ data: {} }), { status: 200 }),
+    );
+    const { rerender } = render(<CourseCoverBlock course={{ id: COURSE_ID, cover: null }} editable />);
+    fireEvent.click(screen.getByRole("button", { name: "+ Pilih dari media" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pilih sampul" });
+    fireEvent.click(await within(dialog).findByRole("button", { name: /satu\.png/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pasang sampul" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    rerender(<CourseCoverBlock course={{ id: COURSE_ID, cover: COVER }} editable />);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Ganti" })),
+    );
+  });
+});

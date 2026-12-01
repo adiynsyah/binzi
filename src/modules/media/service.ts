@@ -10,6 +10,8 @@
 // only).
 import "server-only";
 
+import { DrizzleQueryError } from "drizzle-orm/errors";
+
 import { NotFoundError, PayloadTooLargeError } from "@/lib/errors";
 import {
   getStorage,
@@ -79,12 +81,20 @@ export type ImageServing =
 /**
  * A log-safe description of any error thrown on a media path. A-17's
  * StorageRequestError embeds the object key in its MESSAGE, so storage
- * errors keep name/operation/status only; other errors keep name + message
- * (DB and domain errors carry neither keys nor presigned URLs).
+ * errors keep name/operation/status only. drizzle's DrizzleQueryError
+ * message carries the SQL AND its parameters (storage_key included), so it
+ * keeps name + the driver's SQLSTATE code only (review PR 164). Other
+ * errors keep name + message (domain errors carry no keys or URLs).
  */
 export function describeErrorForLog(error: unknown): string {
   if (error instanceof StorageRequestError) {
     return `${error.name} op=${error.operation} status=${error.status ?? "network"}`;
+  }
+  if (error instanceof DrizzleQueryError) {
+    const cause = error.cause as { code?: unknown } | undefined;
+    const code = typeof cause?.code === "string" ? cause.code : "unknown";
+    // Literal label: DrizzleQueryError leaves `name` as "Error".
+    return `DrizzleQueryError code=${code}`;
   }
   if (error instanceof Error) return `${error.name}: ${error.message}`;
   return typeof error;

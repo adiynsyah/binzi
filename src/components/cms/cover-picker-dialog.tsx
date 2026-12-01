@@ -10,7 +10,7 @@
  * Built to be reused by S1-07b ("Sisipkan gambar"): the list/selection/alt
  * part does not know about courses — only `onConfirm` does.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -49,6 +49,10 @@ export function CoverPickerDialog({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  // After a successful confirm the caller moves focus itself (the trigger
+  // that opened the picker may be about to leave the DOM), so the dialog
+  // must not restore focus on close (review PR 164).
+  const confirmedRef = useRef(false);
 
   // Load (and re-load on search) while open; a short debounce on typing.
   useEffect(() => {
@@ -120,13 +124,23 @@ export function CoverPickerDialog({
       setSubmitError(error);
       return;
     }
+    confirmedRef.current = true;
     handleOpenChange(false);
   }
 
   return (
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent title="Pilih sampul" className="sm:max-w-[900px]">
+        <DialogContent
+          title="Pilih sampul"
+          className="sm:max-w-[900px]"
+          onCloseAutoFocus={(event) => {
+            if (confirmedRef.current) {
+              confirmedRef.current = false;
+              event.preventDefault();
+            }
+          }}
+        >
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
             <div className="min-w-0 flex-1">
               <label htmlFor={searchId} className="sr-only">

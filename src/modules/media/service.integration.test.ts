@@ -7,6 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { ZodError } from "zod";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -93,6 +94,7 @@ vi.mock("@/lib/storage", () => {
 
 import {
   deleteAsset,
+  describeErrorForLog,
   getImageForServing,
   getMediaDetail,
   listImagesForPicker,
@@ -586,5 +588,43 @@ describe("getImageForServing", () => {
     const dto = await upload();
     storageState.configured = false;
     await expect(getImageForServing(dto.id)).rejects.toBeInstanceOf(StorageNotConfiguredError);
+  });
+});
+
+// ---------------------------------------------------------------- logging
+
+describe("describeErrorForLog (review PR 164)", () => {
+  it("a DrizzleQueryError keeps name + SQLSTATE only — never the SQL parameters", async () => {
+    const key = "images/2026/12/00000000-0000-4000-8000-123456789012.png";
+    const error = new DrizzleQueryError(
+      'insert into "media_assets" ("storage_key", "filename") values ($1, $2)',
+      [key, "gambar.png"],
+      Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505" }),
+    );
+    const line = describeErrorForLog(error);
+    expect(line).toBe("DrizzleQueryError code=23505");
+    expect(line).not.toContain(key);
+    expect(line).not.toContain("insert into");
+  });
+
+  it("a real failed insert on a duplicate storage_key logs without the key", async () => {
+    const dto = await upload();
+    const [row] = await db
+      .select({ storageKey: mediaAssets.storageKey })
+      .from(mediaAssets)
+      .where(eq(mediaAssets.id, dto.id));
+    const error = await rejection(
+      db.insert(mediaAssets).values({
+        type: "IMAGE",
+        storageKey: row!.storageKey,
+        filename: "dup.png",
+        mimeType: "image/png",
+        sizeBytes: 1,
+        uploadedBy: EDITOR.id,
+      }),
+    );
+    const line = describeErrorForLog(error);
+    expect(line).toMatch(/^DrizzleQueryError code=23505$/);
+    expect(line).not.toContain(row!.storageKey);
   });
 });
