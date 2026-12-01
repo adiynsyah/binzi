@@ -62,7 +62,7 @@ describe('server env schema', () => {
 
   describe('R2_* (all four or none)', () => {
     const R2_VALID = {
-      R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+      R2_ACCOUNT_ID: 'ab'.repeat(16),
       R2_ACCESS_KEY_ID: 'planted-access-key-id',
       R2_SECRET_ACCESS_KEY: PLANTED_SECRET,
       R2_BUCKET: 'binzi-media-dev',
