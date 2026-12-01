@@ -173,6 +173,7 @@ async function runChecks(
   const created: string[] = [];
   let keptKey: string | undefined;
   let passed = true;
+  let step = 2;
   const newKey = () =>
     buildObjectKey("storage-check", "txt", {
       now: new Date(),
@@ -193,6 +194,7 @@ async function runChecks(
     );
     ok(`2. putObject ${key}`);
 
+    step = 3;
     // 3. V-07: the bucket must not serve unsigned requests.
     const unsigned = await statusOf(
       "3. GET tanpa tanda tangan",
@@ -205,6 +207,7 @@ async function runChecks(
     }
     ok(`3. V-07: GET tanpa tanda tangan ditolak (HTTP ${unsigned})`);
 
+    step = 4;
     // 4. Presigned GET returns the exact content.
     const getUrl = await presignGet(config, deps, key, {
       expiresInSeconds: 60,
@@ -218,6 +221,7 @@ async function runChecks(
     }
     ok("4. presignGet → GET 200, isi sama persis");
 
+    step = 5;
     // 5. An expired presigned GET is rejected (clock moved back 1 h).
     const expiredUrl = await presignGet(
       config,
@@ -233,6 +237,7 @@ async function runChecks(
     }
     ok("5. presignGet kedaluwarsa → 403");
 
+    step = 6;
     // 6. Presigned PUT with exactly the signed headers.
     const putKey = newKey();
     const body = new TextEncoder().encode(
@@ -264,6 +269,7 @@ async function runChecks(
     }
     ok(`6. presignPut → PUT 200; headObject ${n} byte, text/plain`);
 
+    step = 7;
     // 7. The signature binds size and type. Content-Length is a forbidden
     //    fetch header, so the size is changed through the body itself.
     const longer = new Uint8Array(n + 1).fill(0x61);
@@ -286,7 +292,12 @@ async function runChecks(
 
     if (keep) keptKey = key;
   } catch (error) {
-    bad(describe(error));
+    // CheckFailed messages already start with their step number.
+    bad(
+      error instanceof CheckFailed
+        ? describe(error)
+        : `${step}. ${describe(error)}`,
+    );
     passed = false;
   } finally {
     // 8. Cleanup (always). With --keep, the step-2 object stays on purpose.
