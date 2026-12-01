@@ -147,6 +147,6 @@ Rencana memuat:
 - **Bila terlambat**, yang dipotong lebih dulu: opsi `--keep`/`--cleanup` (V-07 manual cukup dari langkah 3 skrip); tes determinisme tanda tangan. **Tidak dipotong:** penanda tangan `Content-Length`/`Content-Type`, batas masa berlaku, validasi kunci, galat tanpa rahasia, penjaga `-dev`, langkah 3–7 skrip.
 
 ## Catatan untuk kartu berikutnya
-- **B1 (S1-06 + S1-07):** gambar disajikan lewat `/media/{id}` yang mengalihkan (302, `Cache-Control` pendek) ke presigned GET baru (usulan Claude chat 1 Des, menunggu persetujuan pemilik); butuh `img-src`/redirect dicek terhadap CSP dan `next/image`. Unggah gambar lewat route API + `putObject` (tanpa CORS); batas tipe/ukuran di B1. `media_assets.url` tetap `null` atau dihapus lewat migrasi B1 — putuskan di kartu B1.
+- **B1 (S1-06 + S1-07):** gambar disajikan lewat `/media/{id}` yang mengalihkan (302, `Cache-Control` pendek) ke presigned GET baru (**disetujui pemilik 1 Des**; bucket tetap privat, tidak ada URL publik); butuh `img-src`/redirect dicek terhadap CSP dan `next/image`. Unggah gambar lewat route API + `putObject` (tanpa CORS); batas tipe/ukuran di B1. `media_assets.url` tetap `null` atau dihapus lewat migrasi B1 — putuskan di kartu B1.
 - **S1-05 (video):** presigned PUT dari browser butuh CORS bucket (`PUT` dari origin aplikasi, header `content-type`) dan `connect-src`/`media-src` R2 di CSP.
 - **Sebelum peserta nyata:** bucket + token **prod** terpisah, `R2_*` prod di Vercel Production.
