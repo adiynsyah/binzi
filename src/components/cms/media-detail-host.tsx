@@ -16,6 +16,7 @@ import { useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import type { MediaDetailDTO } from "@/modules/media/service";
 
 import { MediaDetail } from "./media-detail";
@@ -90,8 +91,15 @@ export function MediaDetailHost({
             <MediaThumb asset={selected} className="h-12 w-[72px] shrink-0 rounded-sm" />
             <div className="min-w-0 flex-1">
               <p className="truncate font-bold text-text">{selected.filename}</p>
-              <p className="font-mono text-[11px] font-medium tracking-[0.08em] text-success uppercase">
-                Dipakai di {selected.usages.length} tempat
+              <p
+                className={cn(
+                  "font-mono text-[11px] font-medium tracking-[0.08em] uppercase",
+                  selected.usages.length > 0 ? "text-success" : "text-pending-tint-text",
+                )}
+              >
+                {selected.usages.length > 0
+                  ? `Dipakai di ${selected.usages.length} tempat`
+                  : "Tidak dipakai"}
               </p>
             </div>
             <Button variant="secondary" size="md" onClick={() => setDetailOpen(true)}>

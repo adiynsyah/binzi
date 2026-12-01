@@ -166,7 +166,13 @@ export function MediaDetail({
       <div className="mt-5">
         <p className="flex items-center gap-2 text-sm font-bold text-text">
           Dipakai di
-          <span className="rounded-pill bg-success-tint px-2 py-0.5 text-xs font-bold text-success-tint-text">
+          <span
+            className={
+              asset.usages.length > 0
+                ? "rounded-pill bg-success-tint px-2 py-0.5 text-xs font-bold text-success-tint-text"
+                : "rounded-pill bg-fill px-2 py-0.5 text-xs font-bold text-text-meta"
+            }
+          >
             {asset.usages.length} tempat
           </span>
         </p>

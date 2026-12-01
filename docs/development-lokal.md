@@ -137,6 +137,22 @@ npm run storage:check
   `.storage-check-keys.json` (lokal, di-ignore).
 - `npm run storage:check -- --cleanup`: menghapus objek yang dicatat `--keep`.
 
+### Media library dan sampul kursus (S1-06)
+
+- `/cms/media` mengunggah gambar JPG/PNG/WEBP **maks. 4 MB** lewat server
+  (`POST /api/cms/media`, 20 unggahan per jam per akun). Gambar disajikan
+  lewat `GET /media/{id}`: 302 ke presigned GET R2 (1 jam). Bucket tetap
+  privat.
+- Tanpa `R2_*`, unggah gagal dengan "Penyimpanan file belum dikonfigurasi."
+  dan `/media/{id}` menjawab 503.
+- `STORAGE_DRIVER` **jangan diisi** di `.env.local` (bawaan `r2`). Nilai
+  `memory` hanya dipakai e2e (`E2E_SERVER_ENV`): file disimpan di memori
+  proses dan hilang saat server berhenti. Env schema menolak `memory` bila
+  `VERCEL` terisi, jadi nilai ini tidak bisa aktif di Preview/Production.
+- Sampul kursus adalah syarat terbit ke-7 (sampul + teks alternatif). Kursus
+  draf lama tanpa sampul tidak bisa dikirim sampai sampulnya dipasang dari
+  blok SAMPUL di builder.
+
 ## Reset data demo lokal
 
 `docker rm -f binzi-local-db` lalu ulangi setup dari langkah 1. Perhatian:

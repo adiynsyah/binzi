@@ -54,7 +54,7 @@ test.describe("S1-02 builder: 5 state screenshot", () => {
     await test.step("builder dua materi, syarat belum lengkap", async () => {
       await page.goto(`/cms/kursus/${filledCourseId}`);
       await expect(page.getByText("2 materi · wajib berurutan")).toBeVisible();
-      await expect(page.getByText("3 / 6")).toBeVisible();
+      await expect(page.getByText("3 / 7")).toBeVisible();
       await maybeScreenshot(
         page,
         "s1-02-builder-dua-materi",

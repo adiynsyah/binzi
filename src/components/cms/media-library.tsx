@@ -110,14 +110,14 @@ export function MediaLibrary({ data }: { data: MediaListDTO }) {
     <div className="pb-24 xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-7 xl:pb-8">
       <div className="min-w-0">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0">
+          <div className="min-w-0 lg:shrink-0">
             <h1 className={CMS_HEADING_CLASS}>Media</h1>
             <p className="mt-1 text-[15px] text-text-muted">
               {formatCount(data.summary.images)} gambar · {formatCount(data.summary.videos)} video ·{" "}
               {formatBytes(data.summary.totalBytes)} dari {formatBytes(data.summary.quotaBytes)}
             </p>
           </div>
-          <div className="flex w-full items-start gap-3 lg:max-w-[420px]">
+          <div className="flex w-full items-start gap-3 lg:max-w-[420px] lg:min-w-0 lg:flex-1">
             <form role="search" method="get" action="/cms/media" className="min-w-0 flex-1">
               <label htmlFor={searchId} className="sr-only">
                 Cari media
