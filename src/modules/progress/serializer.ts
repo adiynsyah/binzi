@@ -18,7 +18,13 @@ import type {
   videoProviderEnum,
   videoStatusEnum,
 } from "@/db/schema";
-import { COURSE_LEVEL_LABELS, type CourseLevel } from "@/modules/course/schema";
+import {
+  COURSE_LEVEL_LABELS,
+  toCourseCoverDTO,
+  type CourseCoverColumns,
+  type CourseCoverDTO,
+  type CourseLevel,
+} from "@/modules/course/schema";
 
 import {
   allLessonsCompleted,
@@ -44,7 +50,7 @@ export type EnrolledRow = {
   lessonCount: number;
   completedLessonCount: number;
   firstLessonSlug: string | null;
-};
+} & CourseCoverColumns;
 
 /** The available SELECT's row shape (queries.ts). */
 export type AvailableRow = {
@@ -56,7 +62,7 @@ export type AvailableRow = {
   estimatedMinutes: number | null;
   lessonCount: number;
   firstLessonSlug: string | null;
-};
+} & CourseCoverColumns;
 
 export type LearnerCourseDTO = {
   id: string;
@@ -69,6 +75,8 @@ export type LearnerCourseDTO = {
   lessonCount: number;
   /** lessonHref(course slug, first lesson slug). */
   startHref: string;
+  /** Card S1-06: same mapping as the public catalog (course schema). */
+  cover: CourseCoverDTO;
 };
 
 export type EnrolledCourseDTO = {
@@ -81,6 +89,7 @@ export type EnrolledCourseDTO = {
   /** PRG-06 statuses; "lulus" replaces "selesai" when the course passed. */
   badge: "belum-dimulai" | "sedang-berjalan" | "selesai" | "lulus";
   action: { kind: "mulai" | "lanjutkan"; href: string };
+  cover: CourseCoverDTO;
 };
 
 export type LearnerDashboardDTO = {
@@ -125,7 +134,7 @@ export type MyCourseRow = {
   enrolledAt: Date;
   updatedAt: Date;
   estimatedMinutes: number | null;
-};
+} & CourseCoverColumns;
 
 export type MyCourseDTO = {
   id: string;
@@ -141,6 +150,7 @@ export type MyCourseDTO = {
   estimatedMinutes: number | null; // only belum-dimulai
   continueHref: string; // lessonHref(last ?? first) — the dashboard action rule
   progressHref: string; // /belajar/{slug}
+  cover: CourseCoverDTO;
 };
 
 export type MyCoursesPageDTO = {
@@ -651,6 +661,7 @@ export function toLearnerCourseDTO(row: AvailableRow): LearnerCourseDTO {
     estimatedMinutes: row.estimatedMinutes,
     lessonCount: row.lessonCount,
     startHref: lessonHref(row.slug, firstLessonSlugOf(row)),
+    cover: toCourseCoverDTO(row),
   };
 }
 
@@ -671,6 +682,7 @@ export function toEnrolledCourseDTO(row: EnrolledRow): EnrolledCourseDTO {
       kind: lastSlug !== null ? "lanjutkan" : "mulai",
       href: lessonHref(row.slug, lastSlug ?? firstLessonSlugOf(row)),
     },
+    cover: toCourseCoverDTO(row),
   };
 }
 
@@ -708,6 +720,7 @@ export function toMyCourseDTO(row: MyCourseRow): MyCourseDTO {
     // first lesson (the title above may be null for the same reason).
     continueHref: lessonHref(row.slug, row.lastLessonSlug ?? firstLessonSlugOf(row)),
     progressHref: `/belajar/${row.slug}`,
+    cover: toCourseCoverDTO(row),
   };
 }
 

@@ -56,7 +56,7 @@ function CatalogCard({
           "sm:col-span-2 sm:grid sm:grid-cols-[220px_minmax(0,1fr)] lg:col-span-1 lg:flex lg:flex-col",
       )}
     >
-      <CoverBlock className="relative min-h-[130px] lg:min-h-[170px]">
+      <CoverBlock cover={course.cover} className="relative min-h-[130px] lg:min-h-[170px]">
         <p className="absolute bottom-3 left-3 font-mono text-xs font-medium uppercase tracking-wide text-surface">
           {coverMetaText(course)}
         </p>

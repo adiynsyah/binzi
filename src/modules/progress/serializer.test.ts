@@ -44,6 +44,7 @@ function enrolledRow(
     lessonCount: 6,
     completedLessonCount: 0,
     firstLessonSlug: LESSON_A,
+    coverMediaId: null, coverAlt: null, coverWidth: null, coverHeight: null,
     ...overrides,
   };
 }
@@ -60,6 +61,7 @@ function availableRow(
     estimatedMinutes: 28,
     lessonCount: 7,
     firstLessonSlug: LESSON_A,
+    coverMediaId: null, coverAlt: null, coverWidth: null, coverHeight: null,
     ...overrides,
   };
 }
@@ -185,6 +187,7 @@ describe("toLearnerCourseDTO", () => {
         "estimatedMinutes",
         "lessonCount",
         "startHref",
+        "cover",
       ].sort(),
     );
   });
@@ -203,6 +206,7 @@ describe("toEnrolledCourseDTO", () => {
         "completedLessonCount",
         "badge",
         "action",
+        "cover",
       ].sort(),
     );
   });
@@ -884,6 +888,7 @@ function myCourseRow(overrides: Partial<MyCourseRow> = {}): MyCourseRow {
     enrolledAt: MY_ENROLLED,
     updatedAt: MY_NOW,
     estimatedMinutes: null,
+    coverMediaId: null, coverAlt: null, coverWidth: null, coverHeight: null,
     ...overrides,
   };
 }
@@ -905,6 +910,7 @@ describe("toMyCourseDTO", () => {
         "estimatedMinutes",
         "continueHref",
         "progressHref",
+        "cover",
       ].sort(),
     );
   });
@@ -1397,5 +1403,26 @@ describe("toCourseProgressPageDTO — ringkasan", () => {
     expect(dto.completedLessonCount).toBe(1);
     expect(dto.lastActivityAt).toBe(MY_NOW.toISOString());
     expect(dto.course).toEqual({ id: "course-uuid", title: "Gizi Seimbang" });
+  });
+});
+
+describe("cover (card S1-06)", () => {
+  const cover = {
+    coverMediaId: "0b7c2f7e-7a40-4c55-9b0f-1f2a3b4c5d6e",
+    coverAlt: "Alt sampul",
+    coverWidth: 1600,
+    coverHeight: 900,
+  };
+
+  it("dashboard, available and Kursus Saya cards carry the same cover shape", () => {
+    const expected = { id: cover.coverMediaId, alt: "Alt sampul", width: 1600, height: 900 };
+    expect(toEnrolledCourseDTO(enrolledRow(cover)).cover).toEqual(expected);
+    expect(toLearnerCourseDTO(availableRow(cover)).cover).toEqual(expected);
+    expect(toMyCourseDTO(myCourseRow(cover)).cover).toEqual(expected);
+  });
+
+  it("no cover → null (the placeholder stays)", () => {
+    expect(toEnrolledCourseDTO(enrolledRow()).cover).toBeNull();
+    expect(toMyCourseDTO(myCourseRow()).cover).toBeNull();
   });
 });

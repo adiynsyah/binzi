@@ -22,12 +22,15 @@ import { CoverBlock } from "@/components/learn/learn-dashboard";
 import { StartCourseButton } from "@/components/learn/start-course-button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
+import type { PublicCourseDetailDTO } from "@/modules/course/service";
 
 export type CourseEnrollCtaProps = {
   courseId: string;
   slug: string;
   /** The detail h1 — the start button names the course through it. */
   titleId: string;
+  /** Card S1-06: the course cover; null keeps the placeholder. */
+  cover?: PublicCourseDetailDTO["cover"];
 };
 
 /** 7b perk bullets; the check icons are decorative (aria-hidden). */
@@ -41,6 +44,7 @@ export function CourseEnrollCta({
   courseId,
   slug,
   titleId,
+  cover = null,
 }: CourseEnrollCtaProps) {
   // No isPending branch needed: while the session loads, user is undefined
   // and the guest pair below renders (the first paint is session-free).
@@ -52,7 +56,13 @@ export function CourseEnrollCta({
       {/* Cover without a play button (keputusan 5): nothing plays here.
           Below 1024 the card is the 7t bar — no cover (PR 153 review
           item 5). */}
-      <CoverBlock className="hidden min-h-[170px] lg:block" />
+      {/* Card S1-06: the one place the cover carries its alt text (the
+          course page has no other image of it). */}
+      <CoverBlock
+        cover={cover}
+        alt={cover?.alt ?? ""}
+        className="hidden min-h-[170px] lg:block"
+      />
       <div className="p-5">
         <p className="text-[19px] font-black text-text">Gratis</p>
         <p className="mt-1 text-sm text-text-muted">

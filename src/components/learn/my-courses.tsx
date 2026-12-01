@@ -79,7 +79,7 @@ function CourseCard({ course }: { course: MyCourseDTO }) {
       aria-labelledby={titleId}
       className="rounded-card border border-border bg-surface p-4 sm:grid sm:grid-cols-[96px_minmax(0,1fr)] sm:items-center sm:gap-4 lg:grid-cols-[96px_minmax(0,1fr)_210px]"
     >
-      <CoverBlock className="h-[110px] w-full rounded-control sm:row-start-1 sm:h-24 sm:w-24" />
+      <CoverBlock cover={course.cover} className="h-[110px] w-full rounded-control sm:row-start-1 sm:h-24 sm:w-24" />
       <div className="mt-3 min-w-0 sm:row-start-1 sm:mt-0">
         {/* 13b: badge first, meta mono RIGHT AFTER it — left-aligned, never
             pushed to the right edge (review item 9). */}
@@ -186,7 +186,7 @@ function EmptyCourses({ available }: { available: LearnerCourseDTO[] }) {
                 key={course.id}
                 className="flex flex-wrap items-center gap-3.5 rounded-card border border-border bg-surface px-4 py-3.5"
               >
-                <CoverBlock className="h-10 w-[52px] shrink-0 rounded-control" />
+                <CoverBlock cover={course.cover} className="h-10 w-[52px] shrink-0 rounded-control" />
                 <div className="min-w-0 flex-1">
                   <h3
                     id={titleId}

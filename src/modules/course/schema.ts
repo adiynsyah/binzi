@@ -183,3 +183,46 @@ export const getCourseDetailInput = z.strictObject({
 });
 
 export type GetCourseDetailInput = z.infer<typeof getCourseDetailInput>;
+
+// ------------------------------------------------------------ cover (S1-06)
+// Pure (no Zod, no server imports) and shared across modules: the course
+// serializer AND the progress serializer (dashboard, Kursus Saya) map the
+// cover through THIS function — one shape, one rule.
+
+/** The cover columns every cover-carrying read selects (courses LEFT JOIN
+ *  media_assets on cover_media_id). */
+export type CourseCoverColumns = {
+  coverMediaId: string | null;
+  coverAlt: string | null;
+  coverWidth: number | null;
+  coverHeight: number | null;
+};
+
+/**
+ * The cover as every audience sees it (card S1-06 §3): the asset id (the
+ * image is served by GET /media/{id}), the per-use alt text, and the stored
+ * dimensions as a layout HINT (EXIF orientation is not read — renderers
+ * use a fixed-aspect box + object-cover). No object key, no URL.
+ */
+export type CourseCoverDTO = {
+  id: string;
+  alt: string;
+  width: number;
+  height: number;
+} | null;
+
+export function toCourseCoverDTO(row: CourseCoverColumns): CourseCoverDTO {
+  if (
+    row.coverMediaId === null ||
+    row.coverWidth === null ||
+    row.coverHeight === null
+  ) {
+    return null;
+  }
+  return {
+    id: row.coverMediaId,
+    alt: row.coverAlt ?? "",
+    width: row.coverWidth,
+    height: row.coverHeight,
+  };
+}

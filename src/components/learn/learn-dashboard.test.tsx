@@ -5,7 +5,7 @@ import { render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { LearnDashboard } from "./learn-dashboard";
+import { CoverBlock, LearnDashboard } from "./learn-dashboard";
 import type {
   EnrolledCourseDTO,
   LearnerCourseDTO,
@@ -42,6 +42,7 @@ function availableCourse(
     estimatedMinutes: 28,
     lessonCount: 6,
     startHref: `/belajar/kursus-${id}/materi-pertama`,
+    cover: null,
     ...overrides,
   };
 }
@@ -59,6 +60,7 @@ function enrolledCourse(
     completedLessonCount: 4,
     badge: "sedang-berjalan",
     action: { kind: "lanjutkan", href: `/belajar/kursus-${id}/materi-4` },
+    cover: null,
     ...overrides,
   };
 }
@@ -246,5 +248,45 @@ describe("aria-describedby wiring", () => {
     const myTitle = within(myRow).getByRole("heading", { name: "Kursus b1" });
     const myLink = within(myRow).getByRole("link", { name: "Lanjutkan" });
     expect(myLink.getAttribute("aria-describedby")).toBe(myTitle.id);
+  });
+});
+
+describe("CoverBlock (card S1-06)", () => {
+  const cover = { id: "0b7c2f7e-7a40-4c55-9b0f-1f2a3b4c5d6e", width: 160, height: 90 };
+
+  it("null → the placeholder exactly as before: aria-hidden gradient, no image", () => {
+    const { container } = render(<CoverBlock className="h-10" />);
+    const box = container.firstElementChild as HTMLElement;
+    expect(box.getAttribute("aria-hidden")).toBe("true");
+    expect(box.getAttribute("style")).toContain("var(--video-bg)");
+    expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("a list thumbnail: image with alt \"\" inside an aria-hidden box, object-cover", () => {
+    const { container } = render(<CoverBlock cover={cover} className="h-10" />);
+    const box = container.firstElementChild as HTMLElement;
+    expect(box.getAttribute("aria-hidden")).toBe("true");
+    const img = container.querySelector("img")!;
+    expect(img.getAttribute("alt")).toBe("");
+    expect(img.getAttribute("src")).toBe(`/media/${cover.id}`);
+    expect(img.className).toContain("object-cover");
+  });
+
+  it("an alt makes it a real image (detail page)", () => {
+    render(<CoverBlock cover={cover} alt="Alt sampul" />);
+    expect(screen.getByRole("img", { name: "Alt sampul" })).toBeTruthy();
+  });
+
+  it("dashboard cards render the course cover", () => {
+    render(
+      <LearnDashboard
+        firstName="Dimas"
+        dashboard={{
+          enrolled: [],
+          available: [availableCourse("a1", { cover: { ...cover, alt: "x" } })],
+        }}
+      />,
+    );
+    expect(document.querySelector(`img[src="/media/${cover.id}"]`)).toBeTruthy();
   });
 });

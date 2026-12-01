@@ -11,6 +11,7 @@
 // the aria-describedby of each action points at that title (WCAG 2.5.3).
 // Sections use <section aria-labelledby>; no <aside> in this dashboard.
 
+import Image from "next/image";
 import Link from "next/link";
 import type { ComponentProps } from "react";
 
@@ -33,22 +34,52 @@ export type LearnDashboardProps = {
   dashboard: LearnerDashboardDTO;
 };
 
-/** The cover placeholder every course block shares until S1-07 art exists.
- *  aria-hidden as a whole — decorative gradient (children included).
- *  Exported for MyCourses (card S5-04 §3) — the one cover block, no
- *  second copy. */
+/** The course cover every course block shares — the ONE cover block
+ *  (exported for MyCourses, the catalog and the enroll card; no copies).
+ *
+ *  `cover = null` → the placeholder gradient exactly as before (card S1-06
+ *  §5). With a cover, the image fills the box (`object-cover`, next/image
+ *  `unoptimized`, src /media/{id}, width/height from the DB as a hint —
+ *  EXIF orientation is not read, so the box never depends on them).
+ *
+ *  Accessibility: decorative (aria-hidden, alt "") unless a non-empty
+ *  `alt` is passed — list thumbnails sit next to a linked title, so only
+ *  the course detail page passes the cover's alt text. Children (the
+ *  mono meta line) ride above the image over a bottom shade. */
 export function CoverBlock({
   className,
   children,
+  cover = null,
+  alt = "",
   ...props
-}: ComponentProps<"div">) {
+}: ComponentProps<"div"> & {
+  cover?: { id: string; width: number; height: number } | null;
+  alt?: string;
+}) {
+  const labelled = cover !== null && alt.trim() !== "";
   return (
     <div
-      aria-hidden="true"
-      className={cn("bg-primary-tint", className)}
+      aria-hidden={labelled ? undefined : "true"}
+      className={cn("relative overflow-hidden bg-primary-tint", className)}
       style={{ backgroundImage: "var(--video-bg)" }}
       {...props}
     >
+      {cover ? (
+        <Image
+          src={`/media/${cover.id}`}
+          alt={labelled ? alt : ""}
+          width={cover.width}
+          height={cover.height}
+          unoptimized
+          className="absolute inset-0 size-full object-cover"
+        />
+      ) : null}
+      {cover && children ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-2/3 bg-linear-to-t from-ink-surface to-transparent"
+        />
+      ) : null}
       {children}
     </div>
   );
@@ -128,7 +159,7 @@ function FeaturedCard({ course }: { course: LearnerCourseDTO }) {
       aria-labelledby={titleId}
       className="grid overflow-hidden rounded-card border-[1.5px] border-primary/30 bg-primary-tint sm:grid-cols-[236px_minmax(0,1fr)]"
     >
-      <CoverBlock className="relative min-h-[120px] sm:min-h-[190px]">
+      <CoverBlock cover={course.cover} className="relative min-h-[120px] sm:min-h-[190px]">
         <p className="absolute bottom-3 left-3 font-mono text-xs font-medium uppercase tracking-wide text-surface">
           {meta}
         </p>
@@ -183,7 +214,7 @@ function KursusSaya({ courses }: { courses: EnrolledCourseDTO[] }) {
               aria-labelledby={titleId}
               className="rounded-card border border-border bg-surface p-4 sm:grid sm:grid-cols-[96px_minmax(0,1fr)_150px] sm:items-center sm:gap-4"
             >
-              <CoverBlock className="h-[110px] w-full rounded-control sm:h-16 sm:w-24" />
+              <CoverBlock cover={course.cover} className="h-[110px] w-full rounded-control sm:h-16 sm:w-24" />
               {/* DOM order = the 360 reading order of 13d (badge → title →
                   meta → progress); the sm grid placement re-flows it into
                   8a's badge-left/meta-right rows without reordering nodes. */}
@@ -254,7 +285,7 @@ function KursusLainnya({ courses }: { courses: LearnerCourseDTO[] }) {
               aria-labelledby={titleId}
               className="grid grid-cols-[56px_minmax(0,1fr)] gap-3"
             >
-              <CoverBlock className="h-[42px] w-14 shrink-0 rounded-sm" />
+              <CoverBlock cover={course.cover} className="h-[42px] w-14 shrink-0 rounded-sm" />
               <div className="min-w-0">
                 <h3
                   id={titleId}

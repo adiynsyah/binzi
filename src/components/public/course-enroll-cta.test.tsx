@@ -102,3 +102,29 @@ describe("CourseEnrollCta (card S6-02)", () => {
     }
   });
 });
+
+describe("CourseEnrollCta cover (card S1-06)", () => {
+  const cover = {
+    id: "0b7c2f7e-7a40-4c55-9b0f-1f2a3b4c5d6e",
+    alt: "Alt sampul kursus",
+    width: 1600,
+    height: 900,
+  };
+
+  it("with a cover: the image carries the course's cover alt (not decorative)", () => {
+    useSessionMock.mockReturnValue({ data: null, isPending: false });
+    render(<CourseEnrollCta courseId="c-1" slug="s" titleId="judul" cover={cover} />);
+    const img = screen.getByRole("img", { name: "Alt sampul kursus" });
+    expect(img.getAttribute("src")).toBe(`/media/${cover.id}`);
+    expect(img.className).toContain("object-cover");
+  });
+
+  it("without a cover: the old placeholder, no image", () => {
+    useSessionMock.mockReturnValue({ data: null, isPending: false });
+    const { container } = render(
+      <CourseEnrollCta courseId="c-1" slug="s" titleId="judul" cover={null} />,
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector('[aria-hidden="true"][style*="video-bg"]')).toBeTruthy();
+  });
+});
