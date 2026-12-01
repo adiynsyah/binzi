@@ -2,7 +2,7 @@
 // A-19 harness fixtures (the CSP collector keeps watching every page load)
 // and the single per-width expectation table in e2e/layout/widths.ts.
 import { randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { BrowserContext, Locator, Page } from "@playwright/test";
@@ -386,6 +386,16 @@ export async function createPublishableCourseViaApi(
 }> {
   const courseId = await createCourseViaApi(context, { title });
 
+  // Card S1-06: checklist item 5 — every publishable course gets the
+  // worker's ONE cover image (uploaded once per worker, then reused).
+  const cover = await context.request.put(`/api/cms/courses/${courseId}/cover`, {
+    data: {
+      mediaId: await workerCoverImageId(context),
+      altText: `Sampul netral ${title}`,
+    },
+  });
+  expect(cover.status(), await cover.text()).toBe(200);
+
   const description = await context.request.put(
     `/api/cms/courses/${courseId}/description`,
     {
@@ -451,6 +461,40 @@ export async function createPublishableCourseViaApi(
     finalQuizId,
     lessons,
   };
+}
+
+// ------------------------------------------------- S1-06 cover image
+
+/** e2e/fixtures/gambar-netral.png — synthetic 320×180 gradient, no content. */
+export const COVER_FIXTURE_PNG = join(process.cwd(), "e2e/fixtures/gambar-netral.png");
+export const COVER_FIXTURE_JPG = join(process.cwd(), "e2e/fixtures/gambar-netral.jpg");
+
+// Module state = one per Playwright worker (each worker loads its own copy).
+let workerCoverMediaId: string | null = null;
+
+/**
+ * The worker's ONE cover image (owner answer Q2): uploaded through the
+ * real POST /api/cms/media the first time, then reused for every course
+ * this worker builds — one upload per worker keeps every staff account far
+ * below the 20-per-hour upload limit. Any EDITOR may use any asset as a
+ * cover (card S1-06 decision 8), so the uploading context does not matter.
+ */
+export async function workerCoverImageId(context: BrowserContext): Promise<string> {
+  if (workerCoverMediaId !== null) return workerCoverMediaId;
+  const response = await context.request.post("/api/cms/media", {
+    multipart: {
+      file: {
+        name: `sampul-e2e-${randomBytes(4).toString("hex")}.png`,
+        mimeType: "image/png",
+        buffer: readFileSync(COVER_FIXTURE_PNG),
+      },
+      altText: "Gambar netral untuk tes e2e",
+    },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  const id = ((await response.json()) as { data: { id: string } }).data.id;
+  workerCoverMediaId = id;
+  return id;
 }
 
 /**

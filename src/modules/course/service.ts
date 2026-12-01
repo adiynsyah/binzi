@@ -40,6 +40,7 @@ import {
   createCourseInput,
   getCourseDetailInput,
   listCoursesInput,
+  setCourseCoverInput,
   updateCourseDescriptionInput,
   updateCourseInput,
 } from "./schema";
@@ -48,6 +49,7 @@ import type {
   CmsCourseDetailDTO,
   CmsCourseListItemDTO,
   CourseApprovalQueueItemDTO,
+  CourseCoverDTO,
   CourseDescriptionEditorDTO,
   CourseReviewDTO,
   CourseStatusCounts,
@@ -70,6 +72,7 @@ export type {
   CmsCourseDetailDTO,
   CmsCourseListItemDTO,
   CourseApprovalQueueItemDTO,
+  CourseCoverDTO,
   CourseDescriptionEditorDTO,
   CourseReviewDTO,
   CourseStatusCounts,
@@ -193,6 +196,8 @@ export async function getCourseBuilder(
         summary: course.summary,
         slug: course.slug,
         isDescriptionEmpty: course.isDescriptionEmpty,
+        coverMediaId: row.coverMediaId,
+        coverAlt: row.coverAlt,
         lessons: outline.map((lesson) => ({
           orderIndex: lesson.orderIndex,
           isContentEmpty: lesson.isContentEmpty,
@@ -312,6 +317,39 @@ export async function updateCourseDescription(
     actorId: actor.id,
   });
   return dto;
+}
+
+/**
+ * Set the course cover (card S1-06 §3): EDITOR+ (role before parsing),
+ * DRAFT only (409 otherwise), the asset must be an existing IMAGE (404),
+ * alt text 1–125 (400). Audit `course.cover_set`.
+ */
+export async function setCourseCover(
+  actor: Actor,
+  courseId: string,
+  input: unknown,
+): Promise<CmsCourseBuilderDTO> {
+  assertCanManageCourses(actor);
+  const { mediaId, altText } = setCourseCoverInput.parse(input);
+  return courseQueries.updateCourseCoverIfDraft({
+    courseId,
+    cover: { mediaId, altText },
+    actorId: actor.id,
+  });
+}
+
+/** Remove the cover (card S1-06 §3): EDITOR+, DRAFT only. Audit
+ *  `course.cover_clear`; clearing an empty cover writes nothing. */
+export async function clearCourseCover(
+  actor: Actor,
+  courseId: string,
+): Promise<CmsCourseBuilderDTO> {
+  assertCanManageCourses(actor);
+  return courseQueries.updateCourseCoverIfDraft({
+    courseId,
+    cover: null,
+    actorId: actor.id,
+  });
 }
 
 /**

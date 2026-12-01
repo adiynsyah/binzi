@@ -15,7 +15,8 @@ const isVercelPreview = process.env.VERCEL_ENV === "preview";
 // - Vercel preview: toolbar origins per vercel.com/docs/vercel-toolbar/
 //   managing-toolbar ("Using a Content Security Policy").
 // - production: no additions — no 'unsafe-eval', no vercel.live.
-// R2 entries wait for S1/S2, Sentry for its SDK. media-src 'self' is a
+// img-src carries R2 since S1-06; other R2 entries wait for S1-05 (video),
+// Sentry for its SDK. media-src 'self' is a
 // deliberate placeholder until the R2 domain exists.
 const scriptSrc = [
   "'self'",
@@ -37,6 +38,11 @@ const styleSrc = [
 const imgSrc = [
   "'self'",
   "data:",
+  // Card S1-06 decision 12: GET /media/{id} answers 302 to a presigned R2
+  // URL. Wildcard because the CSP is built at build time and must not
+  // depend on R2_ACCOUNT_ID being present in the Vercel build env. Images
+  // only — connect-src is unchanged (no browser request goes to R2).
+  "https://*.r2.cloudflarestorage.com",
   ...(isVercelPreview
     ? ["https://vercel.live", "https://vercel.com", "blob:"]
     : []),

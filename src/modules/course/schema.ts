@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { contentDocSchema } from "@/lib/content-doc-validator";
 import { slugify } from "@/lib/slug";
+import { altTextField } from "@/modules/media/schema";
 
 export const COURSE_TITLE_MAX = 80;
 export const COURSE_SLUG_MAX = 80;
@@ -148,6 +149,19 @@ export type UpdateCourseDescriptionInput = z.infer<
 >;
 
 /**
+ * Set the course cover (card S1-06 §3): an IMAGE asset + the PER-USE alt
+ * text (24a/24d note: prefilled from the asset's default, editable without
+ * changing the asset). Same alt rule as the media module (1–125 after
+ * trim) — imported from its client-safe schema, one contract.
+ */
+export const setCourseCoverInput = z.strictObject({
+  mediaId: z.string().regex(UUID_PATTERN, "Pilih gambar dari media."),
+  altText: altTextField,
+});
+
+export type SetCourseCoverInput = z.infer<typeof setCourseCoverInput>;
+
+/**
  * List contract: filter by status, search by title (1–80 chars after
  * trimming; an empty query means "no filter"). The sort ("terakhir diubah")
  * is a server constant — clients cannot choose it (no pagination in MVP).
@@ -169,3 +183,46 @@ export const getCourseDetailInput = z.strictObject({
 });
 
 export type GetCourseDetailInput = z.infer<typeof getCourseDetailInput>;
+
+// ------------------------------------------------------------ cover (S1-06)
+// Pure (no Zod, no server imports) and shared across modules: the course
+// serializer AND the progress serializer (dashboard, Kursus Saya) map the
+// cover through THIS function — one shape, one rule.
+
+/** The cover columns every cover-carrying read selects (courses LEFT JOIN
+ *  media_assets on cover_media_id). */
+export type CourseCoverColumns = {
+  coverMediaId: string | null;
+  coverAlt: string | null;
+  coverWidth: number | null;
+  coverHeight: number | null;
+};
+
+/**
+ * The cover as every audience sees it (card S1-06 §3): the asset id (the
+ * image is served by GET /media/{id}), the per-use alt text, and the stored
+ * dimensions as a layout HINT (EXIF orientation is not read — renderers
+ * use a fixed-aspect box + object-cover). No object key, no URL.
+ */
+export type CourseCoverDTO = {
+  id: string;
+  alt: string;
+  width: number;
+  height: number;
+} | null;
+
+export function toCourseCoverDTO(row: CourseCoverColumns): CourseCoverDTO {
+  if (
+    row.coverMediaId === null ||
+    row.coverWidth === null ||
+    row.coverHeight === null
+  ) {
+    return null;
+  }
+  return {
+    id: row.coverMediaId,
+    alt: row.coverAlt ?? "",
+    width: row.coverWidth,
+    height: row.coverHeight,
+  };
+}

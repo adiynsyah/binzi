@@ -114,6 +114,7 @@ export function CourseDetail({ course }: CourseDetailProps) {
           courseId={course.id}
           slug={course.slug}
           titleId={TITLE_ID}
+          cover={course.cover}
         />
       </div>
 

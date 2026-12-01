@@ -62,6 +62,10 @@ export const E2E_SERVER_ENV: Readonly<Record<string, string>> = {
   // clicked; the OAuth flow is out of scope for this harness.
   GOOGLE_CLIENT_ID: "binzi-e2e-dummy-google-client-id.invalid",
   GOOGLE_CLIENT_SECRET: "binzi-e2e-dummy-google-client-secret.invalid",
+  // Card S1-06 decision 14: uploads go to the in-process memory store —
+  // no R2 in e2e/CI, and any R2_* inherited from .env.local is ignored.
+  // The env schema refuses this value whenever VERCEL is set.
+  STORAGE_DRIVER: "memory",
   // VERCEL_ENV is deliberately NOT set: the CSP then matches Production
   // (no vercel.live, no 'unsafe-eval').
 };

@@ -28,6 +28,7 @@ import {
   enrollmentStatusEnum,
   lessonProgress,
   lessons,
+  mediaAssets,
   progressStatusEnum,
   questions,
   quizAttempts,
@@ -95,6 +96,17 @@ const hasLessonsSql = sql`exists (
   select 1 from ${lessons} as counted where counted.course_id = courses.id
 )`;
 
+// Card S1-06: the course cover (courses LEFT JOIN media_assets) for the
+// dashboard and Kursus Saya cards — mapped by the course schema's
+// toCourseCoverDTO, the same function as the public catalog.
+const coverColumns = {
+  coverMediaId: courses.coverMediaId,
+  coverAlt: courses.coverAlt,
+  coverWidth: mediaAssets.width,
+  coverHeight: mediaAssets.height,
+};
+const coverJoin = eq(courses.coverMediaId, mediaAssets.id);
+
 /** "Not yet enrolled by this actor" (parameterized). */
 const notEnrolledBySql = (actorId: string) => sql`not exists (
   select 1 from ${enrollments} as en
@@ -124,9 +136,11 @@ export async function selectEnrolledCourses(
             and lst.course_id = courses.id
         )
       `,
+      ...coverColumns,
     })
     .from(enrollments)
     .innerJoin(courses, eq(enrollments.courseId, courses.id))
+    .leftJoin(mediaAssets, coverJoin)
     .where(
       and(
         eq(enrollments.userId, actorId),
@@ -179,9 +193,11 @@ export async function selectMyCourses(
       enrolledAt: enrollments.enrolledAt,
       updatedAt: enrollments.updatedAt,
       estimatedMinutes: courses.estimatedMinutes,
+      ...coverColumns,
     })
     .from(enrollments)
     .innerJoin(courses, eq(enrollments.courseId, courses.id))
+    .leftJoin(mediaAssets, coverJoin)
     .where(
       and(
         eq(enrollments.userId, actorId),
@@ -207,8 +223,10 @@ export async function selectAvailableCourses(
       estimatedMinutes: courses.estimatedMinutes,
       lessonCount: lessonCountSql,
       firstLessonSlug: firstLessonSlugSql,
+      ...coverColumns,
     })
     .from(courses)
+    .leftJoin(mediaAssets, coverJoin)
     .where(
       and(
         eq(courses.status, "PUBLISHED"),

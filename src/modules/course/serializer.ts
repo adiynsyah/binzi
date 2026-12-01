@@ -13,7 +13,14 @@ import type { courses, lessons } from "@/db/schema";
 import { EMPTY_DOC, isDocEmpty, type ContentDoc } from "@/lib/content-doc";
 import { validateContentDoc } from "@/lib/content-doc-validator";
 
-import { COURSE_LEVEL_LABELS } from "./schema";
+import {
+  COURSE_LEVEL_LABELS,
+  toCourseCoverDTO,
+  type CourseCoverColumns,
+  type CourseCoverDTO,
+} from "./schema";
+
+export { toCourseCoverDTO, type CourseCoverColumns, type CourseCoverDTO };
 
 /** Owner display name: users.name trimmed, falling back to the email. */
 function ownerDisplayName(name: string, email: string): string {
@@ -145,6 +152,10 @@ export function toCmsCourseDetailDTO(row: CourseDetailRow): CmsCourseDetailDTO {
   };
 }
 
+// ------------------------------------------------------------ cover (S1-06)
+// CourseCoverColumns / CourseCoverDTO / toCourseCoverDTO live in schema.ts
+// (pure, shared with the progress module — one mapping for every audience).
+
 // ----------------------------------------------------------- builder (S1-02)
 
 export type CourseBuilderRow = Pick<
@@ -165,7 +176,7 @@ export type CourseBuilderRow = Pick<
   finalQuizQuestionCount: number;
   /** For the 21a "n soal · d menit · …" line once the quiz has questions. */
   finalQuizDurationMinutes: number | null;
-};
+} & CourseCoverColumns;
 
 /**
  * The builder/settings audience (card S1-02, review addition 2a): the
@@ -193,6 +204,8 @@ export type CmsCourseBuilderDTO = {
     questionCount: number;
     durationMinutes: number;
   } | null;
+  /** SAMPUL block (21g, card S1-06). */
+  cover: CourseCoverDTO;
 };
 
 export function toCmsCourseBuilderDTO(
@@ -217,6 +230,7 @@ export function toCmsCourseBuilderDTO(
             questionCount: row.finalQuizQuestionCount,
             durationMinutes: row.finalQuizDurationMinutes,
           },
+    cover: toCourseCoverDTO(row),
   };
 }
 
@@ -372,7 +386,7 @@ export type PublicCatalogRow = Pick<
   "slug" | "title" | "level" | "summary" | "estimatedMinutes"
 > & {
   lessonCount: number;
-};
+} & CourseCoverColumns;
 
 /**
  * One catalog card for the PUBLIC audience (7a/7f/7t): no id, no status,
@@ -388,6 +402,7 @@ export type PublicCourseCardDTO = {
   lessonCount: number;
   estimatedMinutes: number | null;
   href: string;
+  cover: CourseCoverDTO;
 };
 
 export function toPublicCourseCardDTO(
@@ -401,6 +416,7 @@ export function toPublicCourseCardDTO(
     lessonCount: row.lessonCount,
     estimatedMinutes: row.estimatedMinutes,
     href: `/kursus/${row.slug}`,
+    cover: toCourseCoverDTO(row),
   };
 }
 
@@ -416,7 +432,8 @@ export type PublicCourseRow = Pick<
   | "seoTitle"
   | "seoDescription"
   | "finalQuizId"
->;
+> &
+  CourseCoverColumns;
 
 /**
  * What the public outline query reads (card S6-02 §1 query 3): titles and
@@ -452,6 +469,7 @@ export type PublicCourseDetailDTO = {
     durationSeconds: number | null;
   }[];
   meta: { title: string; description: string | null };
+  cover: CourseCoverDTO;
 };
 
 export function toPublicCourseDetailDTO(
@@ -482,5 +500,6 @@ export function toPublicCourseDetailDTO(
       title: course.seoTitle ?? course.title,
       description: course.seoDescription ?? course.summary,
     },
+    cover: toCourseCoverDTO(course),
   };
 }

@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import {
   extractClientIp,
   loginRateLimitKey,
+  MEDIA_UPLOAD_RATE_LIMIT,
+  mediaUploadRateLimitKey,
   normalizeClientIp,
   passwordChangeRateLimitKey,
   signUpRateLimitKey,
@@ -82,5 +84,13 @@ describe("bucket keys", () => {
     expect(passwordChangeRateLimitKey("usr_123")).not.toBe(
       passwordChangeRateLimitKey("usr_456"),
     );
+  });
+
+  it("keys the media-upload bucket by user (card S1-06), 20 per hour", () => {
+    expect(mediaUploadRateLimitKey("usr_123")).toBe("media-upload:usr_123");
+    expect(mediaUploadRateLimitKey("usr_123")).not.toBe(
+      passwordChangeRateLimitKey("usr_123"),
+    );
+    expect(MEDIA_UPLOAD_RATE_LIMIT).toEqual({ max: 20, windowSeconds: 3600 });
   });
 });

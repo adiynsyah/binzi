@@ -52,6 +52,7 @@ function myCourse(
     estimatedMinutes: null,
     continueHref: `/belajar/kursus-${id}/materi-5`,
     progressHref: `/belajar/kursus-${id}`,
+    cover: null,
     ...overrides,
   };
 }
@@ -69,6 +70,7 @@ function availableCourse(
     estimatedMinutes: 42,
     lessonCount: 8,
     startHref: `/belajar/kursus-${id}/materi-pertama`,
+    cover: null,
     ...overrides,
   };
 }

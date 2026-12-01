@@ -38,6 +38,7 @@ import {
   enrollments,
   lessonProgress,
   lessons,
+  mediaAssets,
   users,
 } from "@/db/schema";
 import { NotFoundError } from "@/lib/errors";
@@ -724,5 +725,48 @@ describe("getCourseProgressPage — statuses, video, ringkasan, final", () => {
     }
     expect(pageTwo.final!.questionCount).toBe(2);
     expect(pageThree.final!.questionCount).toBe(3);
+  });
+});
+
+// --- card S1-06: the cover through the real LEFT JOIN --------------------
+
+describe("cover on Kursus Saya and the dashboard (card S1-06)", () => {
+  it("a course with a cover carries { id, alt, width, height }; one without stays null", async () => {
+    const member = await newMember("sampul");
+    const withCover = await makeCourse("bersampul", { lessonTitles: ["Materi satu"] });
+    const withoutCover = await makeCourse("tanpasampul", { lessonTitles: ["Materi satu"] });
+    const [asset] = await db
+      .insert(mediaAssets)
+      .values({
+        type: "IMAGE",
+        storageKey: "images/2026/12/00000000-0000-4000-8000-000000000777.png",
+        filename: "sampul-netral.png",
+        mimeType: "image/png",
+        sizeBytes: 100,
+        width: 1200,
+        height: 800,
+        altText: "Alt bawaan",
+        uploadedBy: EDITOR.id,
+      })
+      .returning({ id: mediaAssets.id });
+    await db
+      .update(courses)
+      .set({ coverMediaId: asset!.id, coverAlt: "Alt sampul kursus" })
+      .where(eq(courses.id, withCover.course.id));
+
+    const before = await getMyCoursesPage(member);
+    const available = before.available.find((c) => c.slug === withCover.slug);
+    expect(available?.cover).toEqual({
+      id: asset!.id,
+      alt: "Alt sampul kursus",
+      width: 1200,
+      height: 800,
+    });
+
+    await enrollInCourse(member, withCover.course.id);
+    await enrollInCourse(member, withoutCover.course.id);
+    const page = await getMyCoursesPage(member);
+    expect(page.courses.find((c) => c.slug === withCover.slug)?.cover?.id).toBe(asset!.id);
+    expect(page.courses.find((c) => c.slug === withoutCover.slug)?.cover).toBeNull();
   });
 });

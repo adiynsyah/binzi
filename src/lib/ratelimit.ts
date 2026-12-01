@@ -69,6 +69,18 @@ export function passwordChangeRateLimitKey(userId: string): string {
   return `pwchange:${userId}`;
 }
 
+/** §12.4 (card S1-06): 20 media uploads per hour per user. */
+export const MEDIA_UPLOAD_RATE_LIMIT = {
+  max: 20,
+  windowSeconds: 60 * 60,
+} as const;
+
+/** Card S1-06: upload bucket, per USER (authenticated staff; same reasoning
+ *  as the change-password bucket). Reserved per request, success or not. */
+export function mediaUploadRateLimitKey(userId: string): string {
+  return `media-upload:${userId}`;
+}
+
 export type AttemptReservation = {
   /** False when this attempt is past the limit and must be rejected (429). */
   allowed: boolean;

@@ -238,9 +238,12 @@ test("4. kursus belum lengkap → dialog daftar kekurangan; Kirim tidak mengirim
   await page.goto(`/cms/kursus/${courseId}`);
   await page.getByRole("button", { name: "Kirim untuk persetujuan" }).click();
   const dialog = page.getByRole("dialog");
-  // Fresh course: description, lesson material, and FINAL quiz questions.
-  await expect(dialog.getByText("3 hal belum lengkap")).toBeVisible();
+  // Fresh course: description, cover (S1-06), lesson material, and FINAL
+  // quiz questions.
+  await expect(dialog.getByText("4 hal belum lengkap")).toBeVisible();
   await expect(dialog.getByText("Deskripsi lengkap")).toBeVisible();
+  // Card S1-06: the cover is requirement 5 of 7.
+  await expect(dialog.getByText("Sampul + teks alternatif")).toBeVisible();
   await expect(
     dialog.getByText("Semua materi lengkap (teks + quiz)"),
   ).toBeVisible();
@@ -258,7 +261,7 @@ test("4. kursus belum lengkap → dialog daftar kekurangan; Kirim tidak mengirim
   // fired.
   await page.waitForTimeout(500);
   expect(submitUrls).toEqual([]);
-  await expect(dialog.getByText("3 hal belum lengkap")).toBeVisible();
+  await expect(dialog.getByText("4 hal belum lengkap")).toBeVisible();
 });
 
 test("5. judul diubah tanpa Simpan → baris belum-disimpan; Kirim terkunci", async ({
@@ -536,7 +539,7 @@ test("screenshot builder, dialog kirim/terbitkan, banner, /cms/konten (w1280/w36
     // …and the incomplete course's checklist.
     await page.goto(`/cms/kursus/${incompleteId}`);
     await page.getByRole("button", { name: "Kirim untuk persetujuan" }).click();
-    await expect(dialog.getByText("3 hal belum lengkap")).toBeVisible();
+    await expect(dialog.getByText("4 hal belum lengkap")).toBeVisible();
     await maybeScreenshot(
       page,
       "s1-08-dialog-kirim-belum-lengkap",

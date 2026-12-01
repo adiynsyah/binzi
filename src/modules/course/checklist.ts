@@ -7,12 +7,29 @@
  */
 
 /**
- * Cover requirement visibility (decision 3 Nov): hidden until S1-07 lands
- * the cover/alt-text feature, so a course can publish for the 20 Nov demo
- * without images. While false, item 5 is not returned at all and the total
- * is 6 (the "m / 6" of 21g).
+ * Cover requirement (decision 3 Nov: hidden until covers existed). Card
+ * S1-06 decision 7 turns it ON: item 5 "Sampul + teks alternatif" is
+ * listed and the total is 7 (21g "m / 7"). Older DRAFT/IN_REVIEW courses
+ * without a cover can no longer be sent or published until one is set —
+ * intended. `options.coverRequired` still overrides it for tests.
  */
-export const COVER_REQUIREMENT_ENABLED = false;
+export const COVER_REQUIREMENT_ENABLED = true;
+
+/** Shortage line for item 5 (agent proposal, card S1-06 — in the PR). */
+export const COVER_MISSING_LINE = "Sampul + teks alternatif belum dipasang";
+
+/**
+ * Item 5 is met when a cover asset is set AND its per-use alt text is not
+ * blank after trimming (card S1-06 decision 7). The ONE definition — the
+ * builder and the submit/publish gate both reach it through
+ * publishChecklistInputFrom.
+ */
+export function hasCourseCover(cover: {
+  coverMediaId: string | null;
+  coverAlt: string | null;
+}): boolean {
+  return cover.coverMediaId !== null && (cover.coverAlt ?? "").trim() !== "";
+}
 
 export type ChecklistLessonInput = {
   orderIndex: number;
@@ -26,7 +43,7 @@ export type PublishChecklistInput = {
   summary: string | null;
   slug: string;
   isDescriptionEmpty: boolean;
-  /** Cover presence for item 5 — read only once covers exist (S1-07). */
+  /** Item 5 (card S1-06): hasCourseCover of the course row. */
   hasCover?: boolean;
   lessons: ChecklistLessonInput[];
   finalQuizQuestionCount: number;
@@ -54,6 +71,9 @@ export type PublishChecklistSource = {
   summary: string | null;
   slug: string;
   isDescriptionEmpty: boolean;
+  /** The courses row's cover columns (card S1-06). */
+  coverMediaId: string | null;
+  coverAlt: string | null;
   lessons: ChecklistLessonInput[];
   finalQuizQuestionCount: number;
 };
@@ -73,6 +93,7 @@ export function publishChecklistInputFrom(
     summary: source.summary,
     slug: source.slug,
     isDescriptionEmpty: source.isDescriptionEmpty,
+    hasCover: hasCourseCover(source),
     lessons: source.lessons,
     finalQuizQuestionCount: source.finalQuizQuestionCount,
     minQuestions,
@@ -110,8 +131,6 @@ export function evaluatePublishChecklist(
   ];
 
   if (coverRequired) {
-    // No shortage line exists for the cover yet — S1-07 adds the real
-    // input (thumbnail + alt text) together with its message.
     items.push({ key: "cover", label: "Sampul + teks alternatif", met: input.hasCover === true });
   }
 
@@ -143,6 +162,11 @@ export function evaluatePublishChecklist(
   const missing: string[] = [];
   if (input.isDescriptionEmpty) {
     missing.push("Deskripsi kursus belum diisi");
+  }
+  // A shortage line is REQUIRED for every unmet item: the submit/publish
+  // dialogs lock on `missing.length`, not on met < total.
+  if (coverRequired && input.hasCover !== true) {
+    missing.push(COVER_MISSING_LINE);
   }
   if (input.lessons.length === 0) {
     missing.push("Belum ada materi");

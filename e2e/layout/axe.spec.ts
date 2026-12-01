@@ -852,7 +852,7 @@ test.describe("axe WCAG 2.1 A/AA", () => {
 
     await page.goto(`/cms/kursus/${bareId}`);
     await page.getByRole("button", { name: "Kirim untuk persetujuan" }).click();
-    await expect(dialog.getByText("3 hal belum lengkap")).toBeVisible();
+    await expect(dialog.getByText("4 hal belum lengkap")).toBeVisible();
     await expectAxeClean(page, "dialog kirim belum lengkap", testInfo);
     await dialog.getByRole("button", { name: "Kembali menyunting" }).click();
 

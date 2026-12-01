@@ -19,6 +19,7 @@ function card(
     lessonCount: 2,
     estimatedMinutes: 12,
     href: "/kursus/gizi-seimbang",
+    cover: null,
     ...overrides,
   };
 }

@@ -28,6 +28,7 @@ import {
   auditLogs,
   courses,
   lessons,
+  mediaAssets,
   questions,
   quizzes,
   users,
@@ -43,9 +44,10 @@ import {
   type LabeledQuiz,
 } from "@/modules/quiz/service";
 
-import { isUniqueViolation } from "./db-errors";
+import { isForeignKeyViolation, isUniqueViolation } from "./db-errors";
 import {
   CHECKLIST_INCOMPLETE_MESSAGE,
+  COVER_IMAGE_NOT_FOUND_MESSAGE,
   courseFieldError,
   NOT_DRAFT_MESSAGE,
   NOT_DRAFT_SUBMIT_MESSAGE,
@@ -69,6 +71,7 @@ import {
   type UpdatedCourseDescriptionDTO,
 } from "./serializer";
 import type {
+  CourseCoverColumns,
   CourseListItemRow,
   CourseDetailRow,
   CourseStatusCounts,
@@ -104,6 +107,16 @@ const ownerColumns = {
   ownerName: users.name,
   ownerEmail: users.email,
 };
+
+// Card S1-06: the cover columns. Every query spreading these LEFT JOINs
+// media_assets on coverJoin — the dimensions ride the same statement.
+const coverColumns = {
+  coverMediaId: courses.coverMediaId,
+  coverAlt: courses.coverAlt,
+  coverWidth: mediaAssets.width,
+  coverHeight: mediaAssets.height,
+};
+const coverJoin = eq(courses.coverMediaId, mediaAssets.id);
 
 // The approval-queue's reviewer join (card S1-08 §6): users joined AGAIN
 // under an alias (drizzle 0.45 exposes aliasedTable, not alias) — the
@@ -348,10 +361,12 @@ export async function findCourseBuilderById(
       reviewedAt: courses.reviewedAt,
       reviewerName: reviewer.name,
       reviewerEmail: reviewer.email,
+      ...coverColumns,
     })
     .from(courses)
     .innerJoin(users, eq(courses.createdBy, users.id))
     .leftJoin(reviewer, eq(courses.reviewerId, reviewer.id))
+    .leftJoin(mediaAssets, coverJoin)
     .where(eq(courses.id, courseId))
     .limit(1);
   return rows[0];
@@ -400,9 +415,11 @@ export async function updateCourseIfDraft(input: {
         ...ownerColumns,
         finalQuizQuestionCount: finalQuizQuestionCountSql,
         finalQuizDurationMinutes: finalQuizDurationSql,
+        ...coverColumns,
       })
       .from(courses)
       .innerJoin(users, eq(courses.createdBy, users.id))
+      .leftJoin(mediaAssets, coverJoin)
       .where(eq(courses.id, input.courseId))
       .limit(1)
       // Lock ONLY the courses row: without `of`, FOR UPDATE also locks the
@@ -499,6 +516,10 @@ export async function updateCourseIfDraft(input: {
       ownerEmail: current.ownerEmail,
       finalQuizQuestionCount: current.finalQuizQuestionCount,
       finalQuizDurationMinutes: current.finalQuizDurationMinutes,
+      coverMediaId: current.coverMediaId,
+      coverAlt: current.coverAlt,
+      coverWidth: current.coverWidth,
+      coverHeight: current.coverHeight,
     });
 
     await tx.insert(auditLogs).values({
@@ -600,6 +621,144 @@ export async function updateCourseDescriptionIfDraft(input: {
   });
 }
 
+// ------------------------------------------------------- cover (card S1-06)
+
+const COVER_FK = "courses_cover_media_id_media_assets_id_fk";
+
+/**
+ * Set or clear the cover of a DRAFT course in ONE transaction (card S1-06
+ * §3, decision 6). Steps:
+ *   1. lock the courses row (FOR UPDATE OF courses) → 404 / 409 NOT_DRAFT;
+ *   2. set: the asset must exist AND be an IMAGE → otherwise 404;
+ *   3. nothing changes (same asset + same alt, or clearing an empty
+ *      cover) → current DTO back, no write, no audit;
+ *   4. update + updated_by + ONE `course.cover_set`/`course.cover_clear`
+ *      audit row — { mediaId, filename, alt }, never a key or URL.
+ * An asset deleted by a concurrent transaction between steps 2 and 4 fails
+ * the FK (23503) and is answered like a missing asset (404).
+ */
+export async function updateCourseCoverIfDraft(input: {
+  courseId: string;
+  cover: { mediaId: string; altText: string } | null;
+  actorId: string;
+}): Promise<ReturnType<typeof toCmsCourseBuilderDTO>> {
+  return db.transaction(async (tx) => {
+    const lockedRows = await tx
+      .select({
+        id: courses.id,
+        title: courses.title,
+        slug: courses.slug,
+        summary: courses.summary,
+        description: courses.description,
+        level: courses.level,
+        status: courses.status,
+        isSequential: courses.isSequential,
+        updatedAt: courses.updatedAt,
+        finalQuizId: courses.finalQuizId,
+        ...ownerColumns,
+        finalQuizQuestionCount: finalQuizQuestionCountSql,
+        finalQuizDurationMinutes: finalQuizDurationSql,
+        ...coverColumns,
+        coverFilename: mediaAssets.filename,
+      })
+      .from(courses)
+      .innerJoin(users, eq(courses.createdBy, users.id))
+      .leftJoin(mediaAssets, coverJoin)
+      .where(eq(courses.id, input.courseId))
+      .limit(1)
+      .for("update", { of: courses });
+    const current = lockedRows[0];
+    if (!current) throw new NotFoundError("Kursus tidak ditemukan");
+    if (current.status !== "DRAFT") throw new ConflictError(NOT_DRAFT_MESSAGE);
+
+    let next: {
+      mediaId: string;
+      altText: string;
+      filename: string;
+      width: number | null;
+      height: number | null;
+    } | null = null;
+    if (input.cover !== null) {
+      const assetRows = await tx
+        .select({
+          filename: mediaAssets.filename,
+          width: mediaAssets.width,
+          height: mediaAssets.height,
+        })
+        .from(mediaAssets)
+        .where(
+          and(
+            eq(mediaAssets.id, input.cover.mediaId),
+            eq(mediaAssets.type, "IMAGE"),
+          ),
+        )
+        .limit(1);
+      const asset = assetRows[0];
+      if (!asset) throw new NotFoundError(COVER_IMAGE_NOT_FOUND_MESSAGE);
+      next = { ...input.cover, ...asset };
+    }
+
+    const before = toCmsCourseBuilderDTO(current);
+    const unchanged =
+      next === null
+        ? current.coverMediaId === null && current.coverAlt === null
+        : current.coverMediaId === next.mediaId && current.coverAlt === next.altText;
+    if (unchanged) return before;
+
+    let updatedRows;
+    try {
+      updatedRows = await tx
+        .update(courses)
+        .set({
+          coverMediaId: next?.mediaId ?? null,
+          coverAlt: next?.altText ?? null,
+          updatedBy: input.actorId,
+        })
+        .where(eq(courses.id, input.courseId))
+        .returning({ updatedAt: courses.updatedAt });
+    } catch (error) {
+      if (isForeignKeyViolation(error, COVER_FK)) {
+        throw new NotFoundError(COVER_IMAGE_NOT_FOUND_MESSAGE);
+      }
+      throw error;
+    }
+    const updated = updatedRows[0];
+    if (!updated) throw new Error("updateCourseCoverIfDraft: update returned no row");
+
+    const previousCover =
+      current.coverMediaId === null
+        ? null
+        : {
+            mediaId: current.coverMediaId,
+            filename: current.coverFilename,
+            alt: current.coverAlt,
+          };
+    await tx.insert(auditLogs).values({
+      actorId: input.actorId,
+      action: next === null ? "course.cover_clear" : "course.cover_set",
+      entityType: "course",
+      entityId: current.id,
+      before: { cover: previousCover },
+      after: {
+        cover:
+          next === null
+            ? null
+            : { mediaId: next.mediaId, filename: next.filename, alt: next.altText },
+      },
+      ip: null,
+    });
+
+    return toCmsCourseBuilderDTO({
+      ...current,
+      updatedAt: updated.updatedAt,
+      coverMediaId: next?.mediaId ?? null,
+      coverAlt: next?.altText ?? null,
+      coverWidth: next?.width ?? null,
+      coverHeight: next?.height ?? null,
+    });
+  });
+}
+
 /** The description editor page's lookup (card S1-04 §6). */
 export async function findCourseDescriptionEditorById(
   courseId: string,
@@ -648,7 +807,7 @@ type ReviewLockedRow = Pick<
 > & {
   ownerName: string;
   ownerEmail: string;
-};
+} & CourseCoverColumns;
 
 async function lockCourseForReview(
   tx: DbTx,
@@ -669,9 +828,13 @@ async function lockCourseForReview(
       reviewerId: courses.reviewerId,
       reviewedAt: courses.reviewedAt,
       ...ownerColumns,
+      // Card S1-06: the cover is a courses column (item 5 of the gate);
+      // the dimensions only feed the 200 DTO.
+      ...coverColumns,
     })
     .from(courses)
     .innerJoin(users, eq(courses.createdBy, users.id))
+    .leftJoin(mediaAssets, coverJoin)
     .where(eq(courses.id, courseId))
     .limit(1)
     // Same discipline as updateCourseIfDraft: lock ONLY the courses row.
@@ -737,6 +900,8 @@ async function assertPublishGate(
         summary: course.summary,
         slug: course.slug,
         isDescriptionEmpty: isDocEmpty(course.description),
+        coverMediaId: course.coverMediaId,
+        coverAlt: course.coverAlt,
         lessons: inputs.lessonRows.map((row) => ({
           orderIndex: row.orderIndex,
           isContentEmpty: row.isContentEmpty,
@@ -848,6 +1013,10 @@ export async function submitCourseTx(input: {
       ownerEmail: locked.ownerEmail,
       finalQuizQuestionCount: gate.finalQuizQuestionCount,
       finalQuizDurationMinutes: gate.finalQuizDurationMinutes,
+      coverMediaId: locked.coverMediaId,
+      coverAlt: locked.coverAlt,
+      coverWidth: locked.coverWidth,
+      coverHeight: locked.coverHeight,
     });
   });
 }
@@ -930,6 +1099,10 @@ export async function publishCourseTx(input: {
       ownerEmail: locked.ownerEmail,
       finalQuizQuestionCount: gate.finalQuizQuestionCount,
       finalQuizDurationMinutes: gate.finalQuizDurationMinutes,
+      coverMediaId: locked.coverMediaId,
+      coverAlt: locked.coverAlt,
+      coverWidth: locked.coverWidth,
+      coverHeight: locked.coverHeight,
     });
   });
 }
@@ -997,8 +1170,10 @@ export async function selectPublicCatalog(): Promise<PublicCatalogRow[]> {
       summary: courses.summary,
       estimatedMinutes: courses.estimatedMinutes,
       lessonCount: publicLessonCountSql,
+      ...coverColumns,
     })
     .from(courses)
+    .leftJoin(mediaAssets, coverJoin)
     .where(and(eq(courses.status, "PUBLISHED"), publicHasLessonsSql))
     .orderBy(desc(courses.publishedAt), asc(courses.id));
 }
@@ -1023,8 +1198,10 @@ export async function findPublicCourseBySlug(
       seoTitle: courses.seoTitle,
       seoDescription: courses.seoDescription,
       finalQuizId: courses.finalQuizId,
+      ...coverColumns,
     })
     .from(courses)
+    .leftJoin(mediaAssets, coverJoin)
     .where(
       and(
         eq(courses.slug, slug),
