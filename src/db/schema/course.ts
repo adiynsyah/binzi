@@ -18,6 +18,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
+import { mediaAssets } from "./media";
 import { quizzes } from "./quiz";
 
 // Values are not enumerated in PRD §11.2; interpretation listed for review.
@@ -55,6 +56,13 @@ export const courses = pgTable(
     summary: text("summary"),
     description: jsonb("description"),
     thumbnailUrl: text("thumbnail_url"),
+    // Card S1-06 decision 5: the cover is a media asset (never a URL) plus
+    // per-use alt text. RESTRICT is the DB safety net under the service's
+    // usage check — an asset still used as a cover cannot be deleted.
+    coverMediaId: uuid("cover_media_id").references(() => mediaAssets.id, {
+      onDelete: "restrict",
+    }),
+    coverAlt: text("cover_alt"),
     level: courseLevelEnum("level").notNull(),
     estimatedMinutes: integer("estimated_minutes"),
     isSequential: boolean("is_sequential").default(true).notNull(),
@@ -88,6 +96,9 @@ export const courses = pgTable(
     index("courses_published_idx")
       .on(table.status, table.publishedAt.desc())
       .where(sql`${table.status} = 'PUBLISHED'`),
+    // Card S1-06 decision 5: usage lookups (selectMediaUsages) and the FK
+    // check on media_assets deletes.
+    index("courses_cover_media_id_idx").on(table.coverMediaId),
   ],
 );
 

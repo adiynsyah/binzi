@@ -77,6 +77,11 @@ export const coursesRelations = relations(courses, ({ one, many }) => ({
     references: [users.id],
     relationName: "course_reviewer",
   }),
+  // Card S1-06 decision 5.
+  coverMedia: one(mediaAssets, {
+    fields: [courses.coverMediaId],
+    references: [mediaAssets.id],
+  }),
   sections: many(sections),
   lessons: many(lessons),
   enrollments: many(enrollments),
@@ -266,11 +271,12 @@ export const articleTagsRelations = relations(articleTags, ({ one }) => ({
   tag: one(tags, { fields: [articleTags.tagId], references: [tags.id] }),
 }));
 
-export const mediaAssetsRelations = relations(mediaAssets, ({ one }) => ({
+export const mediaAssetsRelations = relations(mediaAssets, ({ one, many }) => ({
   uploadedBy: one(users, {
     fields: [mediaAssets.uploadedBy],
     references: [users.id],
   }),
+  coverOfCourses: many(courses),
 }));
 
 export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
