@@ -10,6 +10,7 @@ import {
   descriptionAuditSummary,
   toCmsCourseDetailDTO,
   toCmsCourseListItemDTO,
+  toCourseCoverDTO,
   toCourseDescriptionEditorDTO,
   toPublicCourseCardDTO,
   toPublicCourseDetailDTO,
@@ -225,6 +226,10 @@ const publicCatalogRow = {
   summary: "Ringkasan.",
   estimatedMinutes: 42,
   lessonCount: 8,
+  coverMediaId: null,
+  coverAlt: null,
+  coverWidth: null,
+  coverHeight: null,
   // Unlisted columns a future query might start selecting.
   id: "6f38a3b3-1111-4111-8111-111111111111",
   status: "PUBLISHED",
@@ -245,6 +250,7 @@ describe("toPublicCourseCardDTO (card S6-02)", () => {
         "lessonCount",
         "estimatedMinutes",
         "href",
+        "cover",
       ].sort(),
     );
     expect(dto).not.toHaveProperty("id");
@@ -280,6 +286,10 @@ const publicCourseRow = {
   seoTitle: null,
   seoDescription: null,
   finalQuizId: "0f38a3b3-2222-4222-8222-222222222222",
+  coverMediaId: null,
+  coverAlt: null,
+  coverWidth: null,
+  coverHeight: null,
   // Unlisted columns a future query might start selecting.
   status: "PUBLISHED",
   thumbnailUrl: null,
@@ -318,6 +328,7 @@ describe("toPublicCourseDetailDTO (card S6-02)", () => {
         "description",
         "lessons",
         "meta",
+        "cover",
       ].sort(),
     );
     expect(dto).not.toHaveProperty("status");
@@ -386,5 +397,42 @@ describe("toPublicCourseDetailDTO (card S6-02)", () => {
       [outlineRow()],
     );
     expect(sparse.meta.description).toBeNull();
+  });
+});
+
+// ------------------------------------------------------------ card S1-06
+
+describe("toCourseCoverDTO (card S1-06)", () => {
+  const cover = {
+    coverMediaId: "0b7c2f7e-7a40-4c55-9b0f-1f2a3b4c5d6e",
+    coverAlt: "Teks alternatif netral",
+    coverWidth: 1600,
+    coverHeight: 900,
+  };
+
+  it("id + per-use alt + dimensions, nothing else", () => {
+    const dto = toCourseCoverDTO({ ...cover, storageKey: "images/x" } as typeof cover);
+    expect(dto).toEqual({
+      id: cover.coverMediaId,
+      alt: "Teks alternatif netral",
+      width: 1600,
+      height: 900,
+    });
+    expect(JSON.stringify(dto)).not.toContain("images/");
+  });
+
+  it("no asset, or an asset without dimensions → null (placeholder)", () => {
+    expect(toCourseCoverDTO({ ...cover, coverMediaId: null })).toBeNull();
+    expect(toCourseCoverDTO({ ...cover, coverWidth: null })).toBeNull();
+  });
+
+  it("public card and detail carry it; a row without a cover gives null", () => {
+    expect(toPublicCourseCardDTO({ ...publicCatalogRow, ...cover }).cover?.id).toBe(
+      cover.coverMediaId,
+    );
+    expect(toPublicCourseCardDTO(publicCatalogRow).cover).toBeNull();
+    expect(toPublicCourseDetailDTO({ ...publicCourseRow, ...cover }, [outlineRow()]).cover?.alt).toBe(
+      "Teks alternatif netral",
+    );
   });
 });

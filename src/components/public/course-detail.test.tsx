@@ -47,6 +47,7 @@ function detail(
       { position: 2, title: "Materi dua", durationSeconds: null },
     ],
     meta: { title: "Gizi Seimbang", description: "Ringkasan." },
+    cover: null,
     ...overrides,
   };
 }

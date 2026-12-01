@@ -26,12 +26,7 @@ function constraintOf(error: unknown): string | null {
   return null;
 }
 
-/**
- * True when `error` (or its DrizzleQueryError `cause`) is Postgres
- * 23505 for EXACTLY the named constraint. Any other unique violation is
- * left for the caller to rethrow — only courses.slug maps to a field error.
- */
-export function isUniqueViolation(error: unknown, constraint: string): boolean {
+function matchesCode(error: unknown, code: string, constraint: string): boolean {
   const candidates: unknown[] = [error];
   if (isObject(error) && isObject(error.cause)) {
     candidates.push(error.cause);
@@ -39,7 +34,25 @@ export function isUniqueViolation(error: unknown, constraint: string): boolean {
   return candidates.some(
     (candidate) =>
       isObject(candidate) &&
-      candidate.code === "23505" &&
+      candidate.code === code &&
       constraintOf(candidate) === constraint,
   );
+}
+
+/**
+ * Card S1-06: Postgres 23503 (foreign_key_violation) for EXACTLY the named
+ * constraint — setting a cover to an asset deleted by a concurrent
+ * transaction.
+ */
+export function isForeignKeyViolation(error: unknown, constraint: string): boolean {
+  return matchesCode(error, "23503", constraint);
+}
+
+/**
+ * True when `error` (or its DrizzleQueryError `cause`) is Postgres
+ * 23505 for EXACTLY the named constraint. Any other unique violation is
+ * left for the caller to rethrow — only courses.slug maps to a field error.
+ */
+export function isUniqueViolation(error: unknown, constraint: string): boolean {
+  return matchesCode(error, "23505", constraint);
 }

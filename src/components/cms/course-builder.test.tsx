@@ -78,6 +78,7 @@ function courseFixture(
     ownerName: "Editor Toka",
     updatedAt: "2026-11-04T00:00:00.000Z",
     finalQuiz: { id: "fq-1", questionCount: 0, durationMinutes: 0 },
+    cover: null,
     ...overrides,
   };
 }

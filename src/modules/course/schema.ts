@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { contentDocSchema } from "@/lib/content-doc-validator";
 import { slugify } from "@/lib/slug";
+import { altTextField } from "@/modules/media/schema";
 
 export const COURSE_TITLE_MAX = 80;
 export const COURSE_SLUG_MAX = 80;
@@ -146,6 +147,19 @@ export const updateCourseDescriptionInput = z.strictObject({
 export type UpdateCourseDescriptionInput = z.infer<
   typeof updateCourseDescriptionInput
 >;
+
+/**
+ * Set the course cover (card S1-06 §3): an IMAGE asset + the PER-USE alt
+ * text (24a/24d note: prefilled from the asset's default, editable without
+ * changing the asset). Same alt rule as the media module (1–125 after
+ * trim) — imported from its client-safe schema, one contract.
+ */
+export const setCourseCoverInput = z.strictObject({
+  mediaId: z.string().regex(UUID_PATTERN, "Pilih gambar dari media."),
+  altText: altTextField,
+});
+
+export type SetCourseCoverInput = z.infer<typeof setCourseCoverInput>;
 
 /**
  * List contract: filter by status, search by title (1–80 chars after

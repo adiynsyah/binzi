@@ -58,6 +58,9 @@ export const NOT_IN_REVIEW_MESSAGE =
 export const REVIEWER_MISSING_MESSAGE =
   "Penggarap belum tercatat — kursus harus dikirim ulang dari draf.";
 
+/** 404 (card S1-06): the chosen cover is not an existing IMAGE asset. */
+export const COVER_IMAGE_NOT_FOUND_MESSAGE = "Gambar tidak ditemukan.";
+
 /** 409: the checklist gate, shared by submit and publish. */
 export const CHECKLIST_INCOMPLETE_MESSAGE =
   "Syarat terbit belum lengkap — lihat daftar syarat di halaman kursus.";

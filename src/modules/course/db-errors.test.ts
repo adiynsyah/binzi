@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 
-import { isUniqueViolation } from "./db-errors";
+import { isForeignKeyViolation, isUniqueViolation } from "./db-errors";
 
 const CONSTRAINT = "courses_slug_unique";
 
@@ -52,5 +52,19 @@ describe("isUniqueViolation", () => {
     expect(isUniqueViolation(wrapped({ code: "23505" }), CONSTRAINT)).toBe(false);
     expect(isUniqueViolation(new Error("bukan db"), CONSTRAINT)).toBe(false);
     expect(isUniqueViolation(null, CONSTRAINT)).toBe(false);
+  });
+});
+
+describe("isForeignKeyViolation (card S1-06)", () => {
+  const FK = "courses_cover_media_id_media_assets_id_fk";
+
+  it("recognizes 23503 for the cover FK in both driver shapes", () => {
+    expect(isForeignKeyViolation(wrapped({ code: "23503", constraint: FK }), FK)).toBe(true);
+    expect(isForeignKeyViolation(wrapped({ code: "23503", constraint_name: FK }), FK)).toBe(true);
+  });
+
+  it("ignores other codes and other constraints", () => {
+    expect(isForeignKeyViolation(wrapped({ code: "23505", constraint: FK }), FK)).toBe(false);
+    expect(isForeignKeyViolation(wrapped({ code: "23503", constraint: "lain" }), FK)).toBe(false);
   });
 });

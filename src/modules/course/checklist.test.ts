@@ -3,7 +3,14 @@
 // every shortage line. Pure unit — no database.
 import { describe, expect, it } from "vitest";
 
-import { evaluatePublishChecklist, type PublishChecklistInput } from "./checklist";
+import {
+  COVER_MISSING_LINE,
+  COVER_REQUIREMENT_ENABLED,
+  evaluatePublishChecklist,
+  hasCourseCover,
+  publishChecklistInputFrom,
+  type PublishChecklistInput,
+} from "./checklist";
 
 const MIN = 10;
 
@@ -21,6 +28,7 @@ function baseInput(
     ],
     finalQuizQuestionCount: MIN,
     minQuestions: MIN,
+    hasCover: true,
     ...overrides,
   };
 }
@@ -31,29 +39,63 @@ function resultFor(overrides: Partial<PublishChecklistInput>) {
 }
 
 describe("evaluatePublishChecklist — totals", () => {
-  it("hides the cover item while COVER_REQUIREMENT_ENABLED = false → total 6", () => {
-    const result = evaluatePublishChecklist(baseInput());
-    expect(result.total).toBe(6);
-    expect(result.items.map((item) => item.key)).not.toContain("cover");
-    expect(result.met).toBe(6);
-    expect(result.missing).toEqual([]);
-  });
-
-  it("coverRequired: true → 7 items including the cover", () => {
-    const result = evaluatePublishChecklist(baseInput(), {
-      coverRequired: true,
-    });
+  it("the cover item is ON by default (card S1-06 decision 7) → total 7", () => {
+    expect(COVER_REQUIREMENT_ENABLED).toBe(true);
+    const result = evaluatePublishChecklist(baseInput({ hasCover: false }));
     expect(result.total).toBe(7);
     expect(result.items.map((item) => item.key)).toContain("cover");
     expect(result.met).toBe(6); // cover unmet: hasCover defaults to false
+    expect(result.missing).toEqual([COVER_MISSING_LINE]);
+  });
+
+  it("hasCover → 7 / 7, no shortage line", () => {
+    const result = evaluatePublishChecklist(baseInput({ hasCover: true }));
+    expect(result.met).toBe(7);
     expect(result.missing).toEqual([]);
   });
 
-  it("coverRequired: true and hasCover → 7 met", () => {
-    const result = evaluatePublishChecklist(baseInput({ hasCover: true }), {
-      coverRequired: true,
+  it("coverRequired: false (test override) hides the item → total 6", () => {
+    const result = evaluatePublishChecklist(baseInput({ hasCover: false }), {
+      coverRequired: false,
     });
-    expect(result.met).toBe(7);
+    expect(result.total).toBe(6);
+    expect(result.items.map((item) => item.key)).not.toContain("cover");
+    expect(result.missing).toEqual([]);
+  });
+});
+
+describe("hasCourseCover (card S1-06 decision 7)", () => {
+  const id = "0b7c2f7e-7a40-4c55-9b0f-1f2a3b4c5d6e";
+
+  it("asset + non-blank alt → met", () => {
+    expect(hasCourseCover({ coverMediaId: id, coverAlt: "Teks netral" })).toBe(true);
+  });
+
+  it("an asset whose alt is blank after trimming → NOT met", () => {
+    expect(hasCourseCover({ coverMediaId: id, coverAlt: "   " })).toBe(false);
+    expect(hasCourseCover({ coverMediaId: id, coverAlt: null })).toBe(false);
+  });
+
+  it("no asset → NOT met, whatever the alt", () => {
+    expect(hasCourseCover({ coverMediaId: null, coverAlt: "Teks" })).toBe(false);
+  });
+
+  it("publishChecklistInputFrom derives hasCover from the row columns", () => {
+    const source = {
+      title: "Kursus",
+      level: "BEGINNER",
+      summary: "Ringkasan.",
+      slug: "kursus",
+      isDescriptionEmpty: false,
+      lessons: [],
+      finalQuizQuestionCount: 0,
+    };
+    expect(
+      publishChecklistInputFrom({ ...source, coverMediaId: id, coverAlt: " " }, MIN).hasCover,
+    ).toBe(false);
+    expect(
+      publishChecklistInputFrom({ ...source, coverMediaId: id, coverAlt: "Alt" }, MIN).hasCover,
+    ).toBe(true);
   });
 });
 
@@ -139,18 +181,20 @@ describe("evaluatePublishChecklist — per item", () => {
 });
 
 describe("evaluatePublishChecklist — a realistic builder snapshot", () => {
-  it("a freshly created course (21g) is 3 / 6", () => {
+  it("a freshly created course (21g) is 3 / 7", () => {
     const result = evaluatePublishChecklist(
       baseInput({
         isDescriptionEmpty: true,
+        hasCover: false,
         lessons: [],
         finalQuizQuestionCount: 0,
       }),
     );
     expect(result.met).toBe(3);
-    expect(result.total).toBe(6);
+    expect(result.total).toBe(7);
     expect(result.missing).toEqual([
       "Deskripsi kursus belum diisi",
+      COVER_MISSING_LINE,
       "Belum ada materi",
       "Final Quiz baru 0 dari 10 soal",
     ]);

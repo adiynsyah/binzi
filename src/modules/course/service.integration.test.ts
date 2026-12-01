@@ -38,6 +38,7 @@ import * as schema from "@/db/schema";
 import {
   auditLogs,
   courses,
+  mediaAssets,
   questionOptions,
   questions,
   quizzes,
@@ -88,7 +89,9 @@ import {
   getCourseDetail,
   listCourseApprovalQueue,
   listCourses,
+  clearCourseCover,
   publishCourse,
+  setCourseCover,
   submitCourse,
   updateCourse,
   updateCourseDescription,
@@ -472,6 +475,7 @@ describe("updateCourse — PATCH builder settings (S1-02 §2)", () => {
         "ownerName",
         "updatedAt",
         "finalQuiz",
+        "cover",
       ].sort(),
     );
 
@@ -669,10 +673,11 @@ describe("getCourseBuilder — the whole page in one call (S1-02 §5)", () => {
 
     // Wiring: the fresh course's rows feed the evaluator (CMS-06) — a new
     // course meets exactly the three filled-at-create items.
-    expect(builder.checklist.total).toBe(6);
+    expect(builder.checklist.total).toBe(7);
     expect(builder.checklist.met).toBe(3);
     expect(builder.checklist.missing).toEqual([
       "Deskripsi kursus belum diisi",
+      "Sampul + teks alternatif belum dipasang",
       "Belum ada materi",
       "Final Quiz baru 0 dari 10 soal",
     ]);
@@ -929,6 +934,7 @@ async function fillCourseForSubmit(
     lessonQuestions?: number;
     finalQuestions?: number;
     description?: boolean;
+    cover?: boolean;
   } = {},
 ) {
   const {
@@ -936,6 +942,7 @@ async function fillCourseForSubmit(
     lessonQuestions = 10,
     finalQuestions = 10,
     description = true,
+    cover = true,
   } = options;
 
   const created = await createCourse(EDITOR, inputFor(prefix));
@@ -959,6 +966,14 @@ async function fillCourseForSubmit(
       await createQuestion(EDITOR, { quizId: lesson.quizId }, pgQuestionFor(prefix, n));
     }
     lessonQuizIds.push(lesson.quizId);
+  }
+
+  if (cover) {
+    // Card S1-06: item 5 of the gate — an IMAGE asset + per-use alt.
+    await setCourseCover(EDITOR, created.id, {
+      mediaId: await insertImageAsset(prefix),
+      altText: "Teks alternatif netral",
+    });
   }
 
   const finalQuizId = created.finalQuiz?.id;
@@ -1382,5 +1397,184 @@ describe("listCourseApprovalQueue (card S1-08 §6)", () => {
     expect(item).toBeDefined();
     expect(item?.reviewerName).toBeNull();
     expect(item?.reviewedAt).toEqual(expect.any(String));
+  });
+});
+
+// ------------------------------------------------------------ card S1-06
+
+let imageCounter = 0;
+/** A neutral IMAGE asset row (the media module's upload path is tested in
+ *  its own module; here only the FK target matters). */
+async function insertImageAsset(
+  prefix: string,
+  type: "IMAGE" | "VIDEO" = "IMAGE",
+): Promise<string> {
+  imageCounter += 1;
+  const tail = String(imageCounter).padStart(12, "0");
+  const rows = await db
+    .insert(mediaAssets)
+    .values({
+      type,
+      storageKey: `images/2026/12/00000000-0000-4000-8000-${tail}.png`,
+      filename: `${prefix}-${imageCounter}.png`,
+      mimeType: type === "IMAGE" ? "image/png" : "video/mp4",
+      sizeBytes: 100,
+      width: 1600,
+      height: 900,
+      altText: "Alt bawaan aset",
+      uploadedBy: EDITOR.id,
+    })
+    .returning({ id: mediaAssets.id });
+  return rows[0]!.id;
+}
+
+function coverAudits(courseId: string, action: string) {
+  return db
+    .select({ before: auditLogs.before, after: auditLogs.after })
+    .from(auditLogs)
+    .where(and(eq(auditLogs.entityId, courseId), eq(auditLogs.action, action)));
+}
+
+describe("setCourseCover / clearCourseCover (card S1-06 §3)", () => {
+  it("sets the cover with a per-use alt; asset alt untouched; ONE course.cover_set audit", async () => {
+    const created = await createCourse(EDITOR, inputFor("cov1"));
+    const mediaId = await insertImageAsset("cov1");
+
+    const dto = await setCourseCover(EDITOR, created.id, {
+      mediaId,
+      altText: "  Alt khusus kursus  ",
+    });
+    expect(dto.cover).toEqual({ id: mediaId, alt: "Alt khusus kursus", width: 1600, height: 900 });
+
+    const [asset] = await db
+      .select({ altText: mediaAssets.altText })
+      .from(mediaAssets)
+      .where(eq(mediaAssets.id, mediaId));
+    expect(asset?.altText).toBe("Alt bawaan aset");
+
+    const audits = await coverAudits(created.id, "course.cover_set");
+    expect(audits).toHaveLength(1);
+    expect(audits[0]!.before).toEqual({ cover: null });
+    expect(audits[0]!.after).toEqual({
+      cover: { mediaId, filename: "cov1-" + String(imageCounter) + ".png", alt: "Alt khusus kursus" },
+    });
+    expect(JSON.stringify(audits[0])).not.toContain("images/");
+
+    // Same asset + same alt again → no write, no second audit.
+    await setCourseCover(EDITOR, created.id, { mediaId, altText: "Alt khusus kursus" });
+    await expect(coverAudits(created.id, "course.cover_set")).resolves.toHaveLength(1);
+  });
+
+  it("the builder checklist item 5 follows the cover", async () => {
+    const created = await createCourse(EDITOR, inputFor("cov2"));
+    const coverItem = async () =>
+      (await getCourseBuilder(EDITOR, { courseId: created.id })).checklist.items.find(
+        (item) => item.key === "cover",
+      )?.met;
+    expect(await coverItem()).toBe(false);
+    await setCourseCover(EDITOR, created.id, {
+      mediaId: await insertImageAsset("cov2"),
+      altText: "Alt",
+    });
+    expect(await coverItem()).toBe(true);
+    await clearCourseCover(EDITOR, created.id);
+    expect(await coverItem()).toBe(false);
+  });
+
+  it("clear → cover null + ONE course.cover_clear audit; clearing again writes nothing", async () => {
+    const created = await createCourse(EDITOR, inputFor("cov3"));
+    const mediaId = await insertImageAsset("cov3");
+    await setCourseCover(EDITOR, created.id, { mediaId, altText: "Alt" });
+
+    const dto = await clearCourseCover(EDITOR, created.id);
+    expect(dto.cover).toBeNull();
+    await clearCourseCover(EDITOR, created.id);
+    const audits = await coverAudits(created.id, "course.cover_clear");
+    expect(audits).toHaveLength(1);
+    expect(audits[0]!.after).toEqual({ cover: null });
+    expect(audits[0]!.before).toMatchObject({ cover: { mediaId, alt: "Alt" } });
+  });
+
+  it("a course that is not DRAFT → 409, cover unchanged", async () => {
+    const filled = await fillCourseForSubmit("cov4");
+    await submitCourse(EDITOR, filled.courseId);
+    const before = await getCourseBuilder(EDITOR, { courseId: filled.courseId });
+
+    await expect(
+      setCourseCover(EDITOR, filled.courseId, {
+        mediaId: await insertImageAsset("cov4b"),
+        altText: "Alt",
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(clearCourseCover(EDITOR, filled.courseId)).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+    const after = await getCourseBuilder(EDITOR, { courseId: filled.courseId });
+    expect(after.course.cover).toEqual(before.course.cover);
+  });
+
+  it("an unknown asset or a VIDEO asset → 404; a malformed id or blank alt → 400", async () => {
+    const created = await createCourse(EDITOR, inputFor("cov5"));
+    await expect(
+      setCourseCover(EDITOR, created.id, {
+        mediaId: "11111111-1111-4111-8111-111111111111",
+        altText: "Alt",
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      setCourseCover(EDITOR, created.id, {
+        mediaId: await insertImageAsset("cov5", "VIDEO"),
+        altText: "Alt",
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      setCourseCover(EDITOR, created.id, { mediaId: "bukan-uuid", altText: "Alt" }),
+    ).rejects.toBeInstanceOf(ZodError);
+    await expect(
+      setCourseCover(EDITOR, created.id, {
+        mediaId: await insertImageAsset("cov5b"),
+        altText: "   ",
+      }),
+    ).rejects.toBeInstanceOf(ZodError);
+  });
+
+  it("unknown course → 404; MEMBER → 403 before parsing", async () => {
+    await expect(
+      setCourseCover(EDITOR, "8f38a3b3-9999-4999-8999-999999999999", {
+        mediaId: await insertImageAsset("cov6"),
+        altText: "Alt",
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      setCourseCover(MEMBER, "8f38a3b3-9999-4999-8999-999999999999", { bukan: 1 }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("submit gate: a course without a cover → 409 checklist, stays DRAFT", async () => {
+    const filled = await fillCourseForSubmit("cov7", { cover: false });
+    await expect(submitCourse(EDITOR, filled.courseId)).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+    await expectStillDraft(filled.courseId);
+  });
+
+  it("submit gate: a cover whose alt was blanked by SQL → 409 (alt counts)", async () => {
+    const filled = await fillCourseForSubmit("cov8");
+    await db.update(courses).set({ coverAlt: "  " }).where(eq(courses.id, filled.courseId));
+    await expect(submitCourse(EDITOR, filled.courseId)).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+  });
+
+  it("public catalog + detail carry the cover after publishing", async () => {
+    const filled = await fillCourseForSubmit("cov9");
+    await submitCourse(EDITOR, filled.courseId);
+    const published = await publishCourse(ADMIN, filled.courseId);
+    expect(published.cover).toMatchObject({ alt: "Teks alternatif netral", width: 1600 });
+
+    const { getPublicCatalog, getPublicCourse } = await import("./service");
+    const card = (await getPublicCatalog()).find((c) => c.slug === published.slug);
+    expect(card?.cover).toMatchObject({ alt: "Teks alternatif netral", height: 900 });
+    expect((await getPublicCourse(published.slug)).cover?.id).toBe(published.cover?.id);
   });
 });
