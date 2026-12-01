@@ -1,9 +1,103 @@
 # Status Proyek BINZI — catatan untuk melanjutkan di chat baru
 
-> Terakhir diperbarui: 30 Nov 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
+> Terakhir diperbarui: 1 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
 > Untuk melanjutkan: buka chat baru, unggah file ini + `docs/tasks/URUTAN-KERJA.md`, lalu pakai prompt di bagian paling bawah.
 
-## Pembaruan 30 Nov 2026 — A8 S5-06 pengguna CMS di-merge (baca ini dulu, lalu 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+## Pembaruan 1 Des 2026 — H-04 R2, A-17 storage, dan B1 media library + sampul di-merge (baca ini dulu, lalu 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+
+Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya. Jadwal yang berlaku tetap "Rencana UAT internal 11 Des" di Pembaruan 19 Nov.
+
+### Posisi
+- `main` = `27ee737` (#164). **A1–A8 + B1 selesai.** Berikutnya A9 stabilisasi + gladi UAT (kartu belum ditulis). Sisa sebelum pembekuan fitur Sen 7 Des: Rab 2 – Min 6 Des.
+- Selasa 1 Des menuntaskan tiga hal yang direncanakan untuk Sel–Sab: H-04 (pemilik), A-17 (rencana Rab 2 Des) dan B1 (rencana Kam 3 – Sab 5 Des). Jadwal maju ±4 hari lagi.
+- Baseline Vitest **2107 tes** (angka agent B1; A-17 158 berkas / 1958 tes). E2E lokal B1 250 lulus / 14 dilewati setelah 4 asersi lama diperbarui; job `e2e` CI hijau.
+- **Migrasi `0003_course_cover`** (aditif: `courses.cover_media_id` FK `ON DELETE RESTRICT` + indeks, `courses.cover_alt`) sudah dijalankan di binzi-dev **sebelum** merge.
+- Gate audit: 1 excused (cross-spawn, di bawah) / 0 blocking.
+
+### Yang di-merge 1 Des
+
+| PR | Isi |
+|---|---|
+| docs | Kartu A-17 ditulis ulang (9 keputusan teknis) + catatan keputusan `/media/{id}` |
+| chore | Pengecualian audit `cross-spawn` GHSA-ghv9-86vm-4v8m (`soakUntil` 2026-12-13, `expires` 2026-12-20) |
+| #162 | A-17 lapisan storage R2 |
+| docs | Kartu B1 `docs/tasks/sprint-1/S1-06-media-library-dan-sampul.md` (15 keputusan) |
+| #164 | B1 / S1-06 media library + sampul kursus (head `1645749`) |
+
+### H-04 selesai (pemilik)
+- Langganan R2; bucket `binzi-media-dev` dan `binzi-media-prod` (Standard, URL publik dev mati, tanpa domain kustom).
+- Account API token `binzi-media-dev-rw`: Object Read & Write, **hanya** `binzi-media-dev`, tanpa kedaluwarsa, tanpa filter IP. Token untuk bucket prod belum dibuat.
+- `R2_*` di `.env.local` pemilik dan di Vercel **Production + Preview** (Sensitive), `R2_BUCKET=binzi-media-dev` di keduanya sampai peluncuran. `STORAGE_DRIVER` tidak diset di Vercel.
+
+### Chore audit `cross-spawn` (1 Des)
+- GHSA-ghv9-86vm-4v8m (critical, terbit 1 Des 02.58 UTC): injeksi perintah **khusus Windows** saat menjalankan file batch, `cross-spawn >=7.0.0 <7.1.0`. Lockfile 7.0.6 lewat `eslint` dan CLI `shadcn` (`execa`, `@dotenvx/dotenvx`, `@modelcontextprotocol/sdk`); tidak diimpor `src/`, `e2e/`, `scripts/`, tidak dibundel. Semua PR merah sampai pengecualian masuk.
+- Tambalan 7.1.0 (28 Nov 18.48 UTC) disusul 7.1.1 dan 7.1.2 (29 Nov 03.57 UTC) → target **7.1.2**, `soakUntil` 2026-12-13, `expires` 2026-12-20 (maks.).
+- Sistem keamanan Claude chat menolak menulis `audit-exceptions.json`; pemilik menerapkannya sendiri dari isi yang disiapkan (sesuai `CLAUDE.md`: pengecualian hanya atas keputusan pemilik).
+- **Tebing: gate merah Sen 21 Des 07.00 WIB** bila upgrade belum di-merge. Lihat "Pekerjaan kecil".
+
+### A-17 di-merge (#162)
+- Dependensi baru satu-satunya: `aws4fetch` 1.0.20 (28 Agu 2024, tanpa dependensi transitif), dipin eksak dengan `--before`.
+- `src/lib/storage-core.ts` murni (config, `fetch`, jam disuntikkan; dipakai tes dan skrip `tsx`) + `src/lib/storage.ts` (`server-only`, terikat `serverEnv`, `StorageNotConfiguredError` 500).
+- Presigned PUT menandatangani `content-type` + `content-length` (`allHeaders: true`); masa berlaku GET 60 s–2 jam, PUT 60 s–15 menit, di luar rentang → galat. Kunci objek `{images|videos|documents|storage-check}/yyyy/mm/{uuid v4}.{ext}` (UTC), divalidasi sebelum jaringan. Galat jaringan dibungkus tanpa pesan/`cause` mentah; timeout 10 s.
+- `R2_*` opsional tetapi semua-atau-tidak, bentuk `R2_ACCOUNT_ID`/`R2_BUCKET` divalidasi; satu sumber pola untuk env dan skrip.
+- `npm run storage:check` (hanya bucket berakhiran `-dev`, fail-closed sebelum request): 8 langkah ✓ di laptop pemilik, termasuk V-07 (GET tanpa tanda tangan → 400), presign kedaluwarsa → 403, PUT dengan ukuran/tipe berbeda → 403/403. `--keep`/`--cleanup` ✓.
+- Uji mutasi 10/10 merah. Tinjauan rencana: 8 tambahan (berhenti bila R2 tidak menegakkan `content-length`, galat jaringan tanpa rahasia, timeout, regex kunci eksplisit, satu sumber pola env, `objectUrl` tidak diekspos aplikasi, `X-Amz-Expires` sebelum tanda tangan, mutasi `allHeaders`).
+
+### B1 di-merge (#164)
+- `/cms/media` (24a, 24t 768 lembar bawah, 360 grid + detail layar penuh): cari nama/alt, tab Semua/Gambar/Video/Tidak dipakai, urut, "Muat 24 lagi", panel detail (alt bawaan + "Dipakai di"), Salin tautan, Hapus…. Dialog 24b (masih dipakai → 409 dengan daftar tempat; konfirmasi satu aset) dan 24c (banyak file berurutan, progres per file, alt wajib per gambar).
+- Unggah lewat server, **maks. 4 MB** (batas body Vercel; menyimpang sadar dari PRD 5 MB), magic bytes JPEG/PNG/WEBP + dimensi oleh parser sendiri (tahan input jahat), ≤ 8000 px, nama file hanya label (`Cc`/`Cf` dibuang). Rate limit **20 unggahan/jam/user** (§12.4) lewat `reserveAttempt`.
+- `GET /media/{id}` publik: 302 ke presigned GET 1 jam, `public, max-age=300`; 404 `no-store` untuk bukan UUID/tidak ada/bukan IMAGE; 503 tanpa storage. CSP `img-src` + `https://*.r2.cloudflarestorage.com`.
+- Hapus: kunci baris → cek pemilik → hitung ulang pemakaian di dalam kunci → hapus + audit → objek R2 dihapus setelah commit. Audit `media.upload|update_alt|delete`, `course.cover_set|cover_clear`; tanpa kunci objek di DTO, audit, maupun log.
+- Sampul: blok SAMPUL di builder (DRAFT saja), pemilih gaya 24d (alt per pemakaian, terisi dari alt aset), **syarat sampul menyala → 7 syarat**. Sampul tampil di katalog, detail (≥ 1024), dasbor, Kursus Saya; `null` → placeholder lama.
+- EDITOR melihat dan memakai semua aset, hanya bisa mengubah alt/menghapus aset miliknya (menyimpang sadar dari catatan 24a, mengikuti keputusan 24 Okt).
+- e2e memakai `STORAGE_DRIVER=memory` (ditolak env bila `VERCEL` terisi). Uji mutasi 12/12 merah.
+- **Tinjauan rencana:** Q1–Q4 dijawab (izin modul `progress`; helper e2e mengunggah satu PNG per worker; rate limit **dikerjakan**, bukan ditunda; pesan video diganti) + 6 tambahan (parser JPEG tahan input jahat, kotak aspek tetap untuk orientasi EXIF, `isStorageConfigured` di memori, pemilih maks. 48, buang `Cf`, mutasi 11–12).
+- **Tinjauan PR:** 3 perbaikan dalam satu putaran (catatan kaki 24c menjanjikan unggah video → dihapus; fokus hilang setelah Pasang sampul/Lepas → ke "Ganti"/"+ Pilih dari media" + `toBeFocused()`; `DrizzleQueryError` di log hanya `code=…`).
+- **Uji Preview Vercel (Claude chat lewat Claude in Chrome, 1 Des): 11/11 lolos** — unggah PNG 1,3 MB + JPG ke R2 sungguhan, alt kosong ditolak, SVG ditolak di dialog, SVG berskrip bernama `.png` ditolak server (400), `/media/{id}` 302 ke `binzi-media-dev` (3600 s), UUID acak/bukan UUID 404, **V-07** URL R2 tanpa tanda tangan → `InvalidArgument · Authorization`, pasang sampul (alt, syarat ✓, fokus "Ganti"), hapus aset terpakai 409, lepas (fokus "+ Pilih dari media"), hapus kedua aset 204. Production setelah merge: `/cms/media` tampil (build lolos validasi `R2_*`).
+
+### Keputusan pemilik 1 Des
+1. **B1 dipilih** untuk minggu ini; **bump Next 16.4.5 ditunda ke putaran 2**.
+2. **Gambar disajikan lewat `/media/{id}`** (302 ke presigned GET); bucket tetap privat.
+3. Kartu A-17 (9 keputusan) dan B1 (15 keputusan) disetujui lewat merge PR docs.
+4. Pengecualian audit `cross-spawn` diterapkan (di atas).
+5. **Tugas no. 12 selesai:** akun pemilik dinaikkan ke SUPER_ADMIN di binzi-dev lewat `npm run user:role:binzi-dev`. Akun UAT berikutnya dibuat lewat `/cms/pengguna`.
+
+### Perapian putaran 2 (dari A-17 dan B1)
+1. Kompresi/WEBP otomatis (`sharp`), "Ganti file", hapus banyak (24b keadaan kedua), pembersih objek yatim R2.
+2. Hapus kolom `courses.thumbnail_url` dan `media_assets.url` (tidak dipakai).
+3. ESLint batas impor `storage-core` (tiga blok `no-restricted-imports` saling menimpa — ubah hati-hati); pola `R2_*` pindah ke modul tanpa impor (`env.server.ts` kini menyeret `aws4fetch`).
+4. Validasi `responseContentDisposition` di `presignGet` sebelum dipakai untuk nama file unggahan.
+5. Redirect `/media/{id}` di-cache CDN Vercel 5 menit: gambar yang baru dihapus rusak sampai 5 menit; URL presigned berganti tiap 5 menit sehingga browser mengunduh ulang. Pertimbangkan cache lebih panjang.
+6. Batas gambar 5 MB lewat presigned PUT + CORS (bersama S1-05).
+7. Dimensi foto ponsel bisa tertukar (orientasi EXIF tidak dibaca).
+8. Detail kursus < 1024 tidak menampilkan sampul (desain 7t, keputusan review PR 153).
+9. Kursus draf **"[UJI B1] Sampul kursus"** tertinggal di binzi-dev (hapus kursus = S1-02b). Draf, tidak publik.
+
+### Pelajaran 1 Des
+1. **Advisory baru bisa memerahkan semua PR di pagi hari tanpa perubahan kode** (ketiga kalinya setelah 23 dan 28 Okt). Cek gate di awal setiap sesi, sebelum menulis kartu.
+2. **Tim kecil + aturan soak: tambalan berumur < 14 hari selalu lewat pengecualian ber-`soakUntil`, dan targetnya versi susulan terakhir** (7.1.2, bukan 7.1.0), karena dua rilis susulan dalam 9 jam menandakan 7.1.0 bermasalah.
+3. **Pesan galat dari lapisan lain bisa membocorkan data yang dijaga lapisan ini:** `StorageRequestError` A-17 memuat kunci objek, `DrizzleQueryError` memuat parameter SQL. Log memakai deskriptor khusus, bukan `error.message`.
+4. **Copy desain bisa menjanjikan fitur yang belum dibangun** (unggah video di 24c). Periksa setiap kalimat antarmuka terhadap lingkup kartu, termasuk catatan kaki.
+5. **Pemicu yang hilang dari DOM setelah aksi membuang fokus ke awal halaman** (skip link terlihat di screenshot penuh). Tentukan target fokus berikutnya dan uji dengan `toBeFocused()`.
+6. **Uji Preview Vercel menemukan hal yang tidak bisa diuji e2e:** batas body Vercel, CSP terhadap R2, cache CDN atas redirect, nilai env Preview. Preview dilindungi Vercel Authentication dan cookie BINZI per domain deployment, jadi pemilik harus masuk dua kali di browser yang dipakai Claude.
+7. **Akun staf pertama di binzi-dev hanya bisa dibuat dari terminal** (`user:role:binzi-dev`). Ubah peran langsung di tabel `users` tidak mencabut sesi (masa sesi member 30 hari tetap berlaku).
+
+### Tugas pemilik (bukan kode)
+Tetap dari 22 Nov no. 1–8, 22 Nov (sore) no. 9, dan 28 Nov no. 11. **No. 12 dan 13 selesai.** Tambahan:
+
+14. **Uji satu unggahan di Production** (`/cms/media` → unggah 1 gambar → hapus lagi) untuk membuktikan nilai `R2_*` Production (diisi terpisah dari Preview).
+15. **Akun UAT per peran** (ADMIN, Ahli gizi, member uji) lewat `/cms/pengguna` di Production, dan kursus "[DEMO]" diketik lewat CMS — kini **wajib bersampul** sebelum bisa dikirim.
+16. **Upgrade `cross-spawn` ke 7.1.2** antara Min 13 – Sab 19 Des (chore kecil: `npm install --package-lock-only --before=…` lalu hapus entri pengecualian). Terlewat → gate merah Sen 21 Des 07.00 WIB.
+
+### Catatan untuk kartu berikutnya
+- **A9 stabilisasi + gladi UAT** ditulis terhadap `27ee737`. Tambahan dari 1 Des:
+  - flake e2e: helper `expectTouchTarget` (`e2e/layout/helpers.ts`) membandingkan float mentah `>= 44` → beri epsilon 0,01 (gagal 43.99999 di `cms-pengguna`); axe `color-contrast` beranda saat animasi dijeda;
+  - skenario UAT media: unggah, pasang sampul, coba hapus aset terpakai;
+  - checklist §12.6 kini mencakup rate limit unggah dan V-07 (keduanya sudah terbukti 1 Des).
+- **S1-07b (gambar di isi editor)** hanya bila A9 tidak terganggu; selain itu putaran 2.
+- Bawa pelajaran 30 Nov no. 1–5 dan 1 Des no. 3–6 ke kartu berikutnya.
+
+## Pembaruan 30 Nov 2026 — A8 S5-06 pengguna CMS di-merge (baca setelah 1 Des, lalu 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
 
 Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya. Jadwal yang berlaku tetap "Rencana UAT internal 11 Des" di Pembaruan 19 Nov.
 
@@ -1861,6 +1955,7 @@ Rencana disetujui, dengan lima tambahan berikut (hasil tinjauan C-02/C-03, belum
 
 ## Pekerjaan kecil yang masih terbuka
 
+- [ ] **Tebing audit `cross-spawn` — upgrade ke 7.1.2** *(ditambahkan 1 Des; pengecualian GHSA-ghv9-86vm-4v8m `soakUntil` 2026-12-13, `expires` 2026-12-20)* — chore kecil antara Min 13 – Sab 19 Des: kunci ulang lockfile dengan `--before` agar `cross-spawn` 7.1.2 (rilis 29 Nov 03.57 UTC) masuk lewat rentang `eslint`/`execa` yang ada, tanpa paket lain ikut naik; hapus entri dari `.github/audit-exceptions.json` (kembali `[]`); gate 0 excused / 0 blocking. Terlewat → gate merah **Sen 21 Des 07.00 WIB** dan semua PR terblokir.
 - [ ] **Verifikasi manual S5-01 oleh pemilik** *(11 Nov: PR #131 di-merge tanpa langkah "Verifikasi oleh kamu")* — langkah dan tenggatnya di bagian "⚠️ Verifikasi manual S5-01", Pembaruan 11 Nov. Hasil skeleton Slow 4G dicatat di sini.
 - [ ] **Header member bertumpuk di 640–±650 px** *(ditemukan 11 Nov dari screenshot S5-01; setelah demo)* — lima tautan nav menimpa tombol cari; tes layout menambah lebar 640.
 - [x] **Jadwal upgrade audit — tebing gate** *(selesai 6 Nov: C-04 PR #111, `audit-exceptions.json` = `[]`)* (kartu di `docs/tasks/chore/`, semua hasil disimulasikan 24 Okt). `expires` inklusif dan dibandingkan dalam tanggal UTC runner, jadi gate merah pukul 07.00 WIB sehari setelah `expires` — dan semua PR, termasuk docs, ikut terblokir.
