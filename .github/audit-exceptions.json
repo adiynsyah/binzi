@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "id": "GHSA-ghv9-86vm-4v8m",
+    "package": "cross-spawn",
+    "reason": "Critical, published 2026-12-01: command injection only on Windows when spawning batch files (cross-spawn >=7.0.0 <7.1.0). Lockfile has 7.0.6, reached only through dev/CLI tooling (eslint; shadcn -> execa, @dotenvx/dotenvx, @modelcontextprotocol/sdk); not imported by src/, e2e/ or scripts/, not bundled; Vercel and local dev are not Windows. Fix 7.1.0 (2026-11-28) with follow-ups 7.1.1/7.1.2 (7.1.2 released 2026-11-29T03:57Z) is non-breaking but younger than the 14-day soak. Upgrade to cross-spawn 7.1.2 via --before once it turns 14 days, then remove this entry.",
+    "soakUntil": "2026-12-13",
+    "expires": "2026-12-20"
+  }
+]
