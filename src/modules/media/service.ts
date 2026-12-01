@@ -76,14 +76,28 @@ export type ImageServing =
   | { kind: "redirect"; url: string }
   | { kind: "bytes"; body: Uint8Array; contentType: string };
 
-/** One log line, no key, no URL, no message (it may embed the key). */
+/**
+ * A log-safe description of any error thrown on a media path. A-17's
+ * StorageRequestError embeds the object key in its MESSAGE, so storage
+ * errors keep name/operation/status only; other errors keep name + message
+ * (DB and domain errors carry neither keys nor presigned URLs).
+ */
+export function describeErrorForLog(error: unknown): string {
+  if (error instanceof StorageRequestError) {
+    return `${error.name} op=${error.operation} status=${error.status ?? "network"}`;
+  }
+  if (error instanceof Error) return `${error.name}: ${error.message}`;
+  return typeof error;
+}
+
+/** One log line, no key, no URL. */
 function logStorageFailure(context: string, assetId: string | null, error: unknown): void {
-  const name = error instanceof Error ? error.name : typeof error;
-  const detail =
-    error instanceof StorageRequestError
-      ? ` op=${error.operation} status=${error.status ?? "network"}`
-      : "";
-  console.error(`[media] ${context} asset=${assetId ?? "-"} ${name}${detail}`);
+  console.error(`[media] ${context} asset=${assetId ?? "-"} ${describeErrorForLog(error)}`);
+}
+
+/** Upload route, BEFORE the body is read (card §2): 500 when unset. */
+export function assertStorageReady(): void {
+  if (!isStorageConfigured()) throw new StorageNotConfiguredError();
 }
 
 function usageCounts(rows: { mediaId: string }[]): Map<string, number> {

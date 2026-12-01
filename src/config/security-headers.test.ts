@@ -14,13 +14,14 @@ const HSTS = "max-age=63072000; includeSubDomains; preload";
 // PRD §12.5 v1.5 verbatim (Q45, option b+) — the production policy — plus
 // the two temporary YouTube entries of card S2-02 §7 (removed in C-10,
 // docs/decisions/video-sumber.md §4): script-src for the IFrame API,
-// frame-src for the nocookie embed.
+// frame-src for the nocookie embed — plus card S1-06 decision 12: img-src
+// allows the R2 redirect target of GET /media/{id} (images only).
 const CSP_V1_5 = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.youtube.com",
   "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  "img-src 'self' data: https://*.r2.cloudflarestorage.com",
   "font-src 'self'",
   "media-src 'self'",
   "connect-src 'self'",
@@ -48,8 +49,8 @@ const CSP_VERCEL_PREVIEW = CSP_V1_5.replace(
     "style-src 'self' 'unsafe-inline' https://vercel.live;",
   )
   .replace(
-    "img-src 'self' data:;",
-    "img-src 'self' data: https://vercel.live https://vercel.com blob:;",
+    "img-src 'self' data: https://*.r2.cloudflarestorage.com;",
+    "img-src 'self' data: https://*.r2.cloudflarestorage.com https://vercel.live https://vercel.com blob:;",
   )
   .replace(
     "font-src 'self';",
