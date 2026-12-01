@@ -133,6 +133,49 @@ describe('server env schema', () => {
     })
   })
 
+  describe('STORAGE_DRIVER (card S1-06 decision 14)', () => {
+    function stubDriver(driver: string, vercel: string) {
+      vi.stubEnv('NODE_ENV', 'development')
+      vi.stubEnv('STORAGE_DRIVER', driver)
+      vi.stubEnv('VERCEL', vercel)
+    }
+
+    it('defaults to r2 when unset or empty', async () => {
+      stubDriver('', '')
+      const { serverEnv } = await importServerEnv()
+      expect(serverEnv.STORAGE_DRIVER).toBe('r2')
+    })
+
+    it('accepts memory outside Vercel', async () => {
+      stubDriver('memory', '')
+      const { serverEnv } = await importServerEnv()
+      expect(serverEnv.STORAGE_DRIVER).toBe('memory')
+    })
+
+    it('fails at startup with memory on Vercel (VERCEL=1)', async () => {
+      stubDriver('memory', '1')
+      await expect(importServerEnv()).rejects.toThrow(
+        /STORAGE_DRIVER: must not be "memory" on Vercel/,
+      )
+    })
+
+    it('accepts r2 on Vercel', async () => {
+      stubDriver('r2', '1')
+      const { serverEnv } = await importServerEnv()
+      expect(serverEnv.STORAGE_DRIVER).toBe('r2')
+    })
+
+    it('rejects an unknown driver without echoing its value', async () => {
+      stubDriver(PLANTED_SECRET, '')
+      const error = await importServerEnv().then(
+        () => null,
+        (e: Error) => e,
+      )
+      expect(error?.message).toMatch(/STORAGE_DRIVER: must be "r2" or "memory"/)
+      expect(error?.message).not.toContain(PLANTED_SECRET)
+    })
+  })
+
   it('treats empty strings from a copied .env.example as unset', async () => {
     vi.stubEnv('NODE_ENV', 'development')
     vi.stubEnv('DATABASE_URL', '')

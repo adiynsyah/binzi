@@ -2,7 +2,7 @@
 // and variant, plus the hostile/invalid inputs (owner addition 1).
 import { describe, expect, it } from "vitest";
 
-import { sniffImage } from "./image-sniff";
+import { hasImageSignature, sniffImage } from "./image-sniff";
 
 const bytes = (...parts: (number[] | Uint8Array)[]) =>
   Uint8Array.from(parts.flatMap((part) => Array.from(part)));
@@ -209,5 +209,16 @@ describe("sniffImage — rejected formats", () => {
 
   it("empty input → null", () => {
     expect(sniffImage(new Uint8Array(0))).toBeNull();
+  });
+});
+
+describe("hasImageSignature", () => {
+  it("true for a damaged JPEG/PNG/WEBP, false for SVG/GIF/text", () => {
+    expect(hasImageSignature(png(10, 10).slice(0, 12))).toBe(true);
+    expect(hasImageSignature(bytes([0xff, 0xd8, 0xff, 0x00]))).toBe(true);
+    expect(hasImageSignature(riff("ALPH", [1]))).toBe(true);
+    expect(hasImageSignature(bytes(text("<svg/>")))).toBe(false);
+    expect(hasImageSignature(bytes(text("GIF89a")))).toBe(false);
+    expect(hasImageSignature(bytes(text("teks")))).toBe(false);
   });
 });

@@ -60,6 +60,15 @@ const serverEnvSchema = z
     R2_ACCESS_KEY_ID: optionalEnvString,
     R2_SECRET_ACCESS_KEY: optionalEnvString,
     R2_BUCKET: optionalEnvPattern(R2_BUCKET_PATTERN, 'must be a valid R2 bucket name'),
+    // Card S1-06 decision 14: "memory" is an in-process fake for e2e only
+    // (E2E_SERVER_ENV); refused on Vercel below. Default "r2".
+    STORAGE_DRIVER: z.preprocess(
+      emptyAsUndefined,
+      z.enum(['r2', 'memory'], { error: 'must be "r2" or "memory"' }).default('r2'),
+    ),
+    // Set by Vercel at build AND runtime (Preview + Production). Read only to
+    // refuse STORAGE_DRIVER=memory there.
+    VERCEL: optionalEnvString,
 
     // Observability & ops.
     SENTRY_AUTH_TOKEN: optionalEnvString, // H-09; CI/Vercel only, never required locally
@@ -86,6 +95,16 @@ const serverEnvSchema = z
           ctx.addIssue({ code: 'custom', path: [key], message: 'required when any R2_* is set' })
         }
       }
+    }
+
+    // The memory driver keeps uploads in one process's RAM: on Vercel that
+    // would silently lose files, so a deployment carrying it must not start.
+    if (env.STORAGE_DRIVER === 'memory' && env.VERCEL !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_DRIVER'],
+        message: 'must not be "memory" on Vercel',
+      })
     }
   })
 

@@ -156,6 +156,18 @@ function sniffWebp(bytes: Uint8Array): SniffedImage | null {
 }
 
 /**
+ * True when the bytes START like JPEG/PNG/WEBP, whether or not the rest is
+ * readable — lets the upload say "rusak" instead of "bukan gambar".
+ */
+export function hasImageSignature(bytes: Uint8Array): boolean {
+  return (
+    startsWith(bytes, PNG_SIGNATURE) ||
+    startsWith(bytes, [0xff, 0xd8, 0xff]) ||
+    (ascii(bytes, 0, "RIFF") && ascii(bytes, 8, "WEBP"))
+  );
+}
+
+/**
  * JPEG, PNG or WEBP with readable, positive dimensions — anything else
  * (SVG, GIF, text, a truncated or corrupt header) is null.
  */
