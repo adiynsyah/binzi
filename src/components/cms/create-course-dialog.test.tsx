@@ -220,4 +220,52 @@ describe("CreateCourseDialog", () => {
       "Kursu Offline Toka",
     );
   });
+
+  // Card A9 §2.3 (flake cms-kursus.spec.ts:155): slug focus must not depend
+  // on an animation frame landing AFTER React's commit. With rAF stubbed to
+  // never fire, focus must still reach the freshly mounted slug input.
+  describe("slug focus without requestAnimationFrame", () => {
+    it("“Ubah” → the slug input is focused after the commit", async () => {
+      const raf = vi
+        .spyOn(window, "requestAnimationFrame")
+        .mockImplementation(() => 0);
+      try {
+        renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah" }));
+        await waitFor(() => {
+          expect(screen.getByLabelText("Alamat kursus")).toBe(document.activeElement);
+        });
+      } finally {
+        raf.mockRestore();
+      }
+    });
+
+    it("server slug error → edit mode opens and the slug input is focused", async () => {
+      const raf = vi
+        .spyOn(window, "requestAnimationFrame")
+        .mockImplementation(() => 0);
+      try {
+        fetchMock.mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              error: {
+                code: "VALIDATION_ERROR",
+                message: "Validasi input gagal",
+                fields: [{ path: "slug", message: "Slug sudah dipakai kursus lain." }],
+              },
+            }),
+            { status: 400 },
+          ),
+        );
+        renderDialog();
+        fillValidForm("Kursu Fokus Toka");
+        fireEvent.click(screen.getByRole("button", { name: "Buat & lanjut isi materi →" }));
+        await waitFor(() => {
+          expect(screen.getByLabelText("Alamat kursus")).toBe(document.activeElement);
+        });
+      } finally {
+        raf.mockRestore();
+      }
+    });
+  });
 });
