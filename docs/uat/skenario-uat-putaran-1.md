@@ -81,7 +81,7 @@ Lebar: laptop 1280 (B1 dan B4 sekali di 768).
 | B7 | AD → buka detail AG → coba ubah peran | Tidak bisa: label "Hanya Super admin" | |
 | B8 | (SA) ubah peran P3 → Ahli gizi → kembalikan ke Member | Keduanya berhasil; sesi P3 berakhir (P3 harus masuk lagi) | |
 | B9 | Setelah P2 mengirim laporan (§C7.3): **Reset attempt** → tab Menunggu → buka laporan P2 | Laporan tampil dengan catatan sistem attempt (waktu mulai, jawaban tersimpan, nilai) | |
-| B10 | Pilih **Setujui reset** → tulis alasan untuk user → **Simpan keputusan** | Status "Disetujui"; fokus ke judul halaman; tercatat di riwayat admin P2 | |
+| B10 | Pilih **Setujui reset** → tulis alasan untuk user → **Setujui & reset attempt** | Status "Disetujui"; fokus ke judul halaman; tercatat di riwayat admin P2 | |
 
 ## C. Peserta — belajar
 

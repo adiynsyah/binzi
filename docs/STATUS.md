@@ -1,9 +1,87 @@
 # Status Proyek BINZI — catatan untuk melanjutkan di chat baru
 
-> Terakhir diperbarui: 1 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
+> Terakhir diperbarui: 2 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
 > Untuk melanjutkan: buka chat baru, unggah file ini + `docs/tasks/URUTAN-KERJA.md`, lalu pakai prompt di bagian paling bawah.
 
-## Pembaruan 1 Des 2026 — H-04 R2, A-17 storage, dan B1 media library + sampul di-merge (baca ini dulu, lalu 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+## Pembaruan 2 Des 2026 — A9a di-merge, gladi UAT A9b (0 blocker, 6 mayor), email sungguhan aktif (baca ini dulu, lalu 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+
+Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya. Jadwal yang berlaku: kartu `docs/tasks/uat/A9c-perbaikan-temuan-gladi.md` ("Jadwal") di atas "Rencana UAT internal 11 Des" (19 Nov).
+
+### Posisi
+- `main` = `e4c2614` (#168). **A9a dan A9b selesai.** Berikutnya **A9c** (4 PR kecil agent) sebelum pembekuan fitur Sen 7 Des; mayor paling lambat Rab 9 Des sebagai perbaikan.
+- Gladi dijalankan **Rab 2 Des**, sehari lebih awal dari rencana Kam 3 Des.
+- Gate audit tetap 1 excused (`cross-spawn`) / 0 blocking.
+
+### Yang di-merge 2 Des
+
+| PR | Isi |
+|---|---|
+| #165 | STATUS 1 Des |
+| #166 | Kartu A9 stabilisasi + gladi UAT |
+| #167 | A9a: flake (`expectTouchTarget` toleransi subpiksel, dialog slug tanpa rAF), fokus pasca "Kirim laporan"/"Setujui & reset attempt" ke h1 sekali jalan, matriks §12.6 + `e2e/rbac.spec.ts` matriks API CMS dengan oracle daftar route, sweep tata letak 360/768/1280. Header 640: opsi A (hanya pengukuran; `main-nav` dikembalikan) |
+| #168 | Skenario UAT `docs/uat/skenario-uat-putaran-1.md` |
+
+### Data Production (binzi-dev) setelah gladi
+- **Akun** (kata sandi hanya di tangan pemilik): Super admin (pemilik), `adi+uat-admin` (Admin), `adi+uat-ahligizi` (Ahli gizi), `adi+uat-p1`, `-p2`, `-p3` (Member), `adiyansyahdwiputra+uat-p4` (Member, daftar sendiri dari iPhone, verifikasi lewat log Vercel), `adiyansyahdwiputra+uat-p5` (Member, daftar + verifikasi lewat **email sungguhan**).
+- **Kursus "[DEMO] Gizi Seimbang untuk Keluarga"** (`/kursus/demo-gizi-seimbang-keluarga`) terbit, bersampul, 2 materi × video *unlisted* (70 s, 181 s), 10 + 10 soal, Final 10 soal / 20 menit. `system_settings` 10/60/40 ✓.
+- **Draf sisa:** "[UJI] Gladi Ahli Gizi" (dari A2–A11) dan "[UJI B1] Sampul kursus". Tidak publik; hapus menunggu S1-02b.
+- **Keadaan akun uji:** P2 laporan R-1 disetujui → quiz materi 1 dikerjakan ulang (100). P3 pernah dinonaktifkan/diaktifkan, perannya diubah bolak-balik, quiz materi 1 = 0 (korban uji V-02). P4 kursus Selesai, Nilai Akhir 54 (40/60, Final 60). Untuk UAT 11 Des, peserta memakai **akun baru** (kini bisa daftar sendiri — email aktif).
+
+### Hasil gladi A9b
+- **Lulus:** A1–A12 (Ahli gizi), B3–B10 (Admin/Super admin), C1–C7.5 (peserta; C2–C6c di iPhone Safari 5G), V-04 (halaman + `/api/cms/media` GET/POST + `/api/cms/courses` → 403), V-10 (lihat di bawah), sisi server V-02.
+- **V-02 gagal sebagian:** jam iPhone dimajukan 1 jam saat quiz materi berjalan → klien langsung "Waktu habis" dan mengumpulkan (nilai 0); server mencatat 3m 00d, jadi server tidak terkecoh. Penyebab di `quiz-runner.tsx` (offset jam dihitung sekali; `handleTimeUp` POST tanpa tanya server) → A9c-1.
+- **V-10:** 5 kata sandi salah → "Terlalu banyak percobaan. Coba lagi dalam 15 menit" (`role="alert"`), kata sandi benar tetap ditolak. Masuk berhasil sebelum 15 menit dari laptop yang sama karena laptop dual-stack: baris `rate_limits` kunci **IPv4** tetap `count` 7 sampai 14.52.38, masuk lewat **IPv6** (kunci lain). Minor → putaran 2.
+- **Belum dijalankan:** V-09 (pindai commit sejak 24 Okt), ubah password P4 di HP (diganti uji atur ulang password P5 lewat email ✓), "Keluar dari semua perangkat" dengan dua perangkat aktif.
+
+### Temuan → kartu A9c
+| # | Temuan | Label | Ke |
+|---|---|---|---|
+| 1 | STR contoh "1234 5678 9012 3456" di beranda; klaim "ber-STR aktif" di panel masuk, footer, email selamat datang | mayor | A9c-4 + STR asli dari pemilik |
+| 2 | Email Production masih `log` → peserta tertahan verifikasi | mayor | **E-1 selesai 2 Des** |
+| 3 | Progres kursus menulis "Quiz belum dikerjakan" saat attempt berjalan | mayor | A9c-2 |
+| 4 | Timer klien mengumpulkan saat jam perangkat melompat (V-02) | mayor | A9c-1 |
+| 5 | Turnstile gagal di iPhone tanpa pesan/"Coba lagi"; tombol Masuk mati | mayor (bisa naik blocker) | A9c-3 |
+| 6 | Beranda menjanjikan materi 1 tanpa akun; email selamat datang menjanjikan pengaturan pengingat | mayor | A9c-4 |
+| — | Angka "3 kursus" tetap; istilah "editor" di layar/API | minor (ikut A9c-4) | A9c-4 |
+| — | 10 butir minor lain | minor | "Putaran 2" di kartu A9c |
+
+### E-1: email sungguhan aktif (pemilik + Claude chat, 2 Des malam)
+- Domain **`binzi.id`** dibeli di DomaiNesia (perorangan; tidak diminta KTP, hanya verifikasi email pemilik ≤ 3×24 jam). Nameserver → `ns1/ns2.vercel-dns.com`. Situs **tetap** `binzi.vercel.app`; `binzi.id` belum dipasang ke project.
+- **Jebakan Vercel:** domain yang ditambahkan ke tim **sebelum** nameserver dipindah tidak mendapat zona DNS (*Intended Nameservers* `-`, tombol Add record mati, `vercel dns add` → "binzi.id is not a DNS zone"). Perbaikan: `npx vercel domains rm binzi.id` lalu `npx vercel domains add binzi.id` setelah nameserver Vercel → Intended terisi ✓, Vercel menambah CAA + ALIAS bawaan.
+- **Resend:** domain `mail.binzi.id`, Tokyo, click/open tracking **mati**, receiving mati. Record di Vercel DNS: TXT `resend._domainkey.mail` (DKIM), CNAME `rsend.mail` → `rsend-apne1.forge.rmta.net`, CNAME `send.mail` → `send.forge.rmta.net` (Return-Path), TXT `_dmarc` `v=DMARC1; p=none;`. Verified 19.51 WIB.
+- **Vercel Production saja:** `MAIL_TRANSPORT=resend`, `RESEND_API_KEY` (Sensitive), `MAIL_FROM=BINZI <no-reply@mail.binzi.id>`. Preview tetap `log`. Tanpa perubahan kode.
+- **Uji:** daftar `+uat-p5` → email verifikasi di **Inbox Utama** Gmail (terkirim 1 detik, SES ap-northeast-1), SPF PASS, DKIM PASS `mail.binzi.id`, DMARC PASS → `/daftar/verifikasi` "Akun aktif"; email selamat datang ✓; lupa password → email atur ulang ✓ → masuk dengan password baru ✓.
+
+### Keputusan pemilik 2 Des
+1. **Email sungguhan sebelum UAT** (opsi a), lewat `mail.binzi.id`. Pindah situs ke `binzi.id` (H-03 sisa: Google OAuth, hostname Turnstile, `BETTER_AUTH_URL`) → putaran 2.
+2. **Pratinjau materi 1 tanpa akun tidak dibangun**; copy diubah (opsi b).
+3. Domain utama BINZI **`binzi.id`**.
+4. Kartu A9c disetujui lewat merge PR docs.
+
+### Pelajaran 2 Des
+1. **HP sungguhan menemukan yang tidak ditemukan e2e:** jam perangkat melompat di tengah attempt, Turnstile di Safari seluler, bilah navigasi bawah menutupi tombol. Gladi ulang Sel 8 – Kam 10 Des tetap di HP.
+2. **Ubah jam perangkat (V-02) merusak uji lain** — Turnstile ikut gagal. Jalankan V-02 paling akhir dan kembalikan "Atur Otomatis" segera.
+3. **Janji fitur dalam copy juga ada di template email** (pengingat belajar), bukan hanya layar (lanjutan 1 Des no. 4). Telusuri `src/emails/**` saat meninjau copy.
+4. **Kunci rate limit per IP berbeda antara IPv4 dan IPv6** untuk satu perangkat dual-stack. Bukti dari tabel `rate_limits`, bukan dari jam.
+5. **Urutan Vercel DNS:** pindahkan nameserver dulu, baru tambahkan domain; periksa `vercel domains inspect` (Intended Nameservers) sebelum menambah record.
+6. **Klaim proses pihak ketiga diverifikasi, bukan diasumsikan:** Claude chat sempat menulis `.id` perorangan wajib KTP — tidak benar untuk DomaiNesia 2 Des.
+7. **Screenshot email berisi token** (verifikasi, atur ulang password) — samarkan `token=…` sebelum dikirim ke chat; tuntaskan atur ulang segera.
+
+### Tugas pemilik (bukan kode)
+Tetap dari 22 Nov no. 1–8, 22 Nov (sore) no. 9, 28 Nov no. 11, dan 1 Des no. 16. **No. 14 dan 15 selesai.** Tambahan:
+
+17. **STR asli ahli gizi peninjau** (dengan izin beliau) + konfirmasi masih aktif, **≤ Sab 5 Des**. Tanpa itu A9c-4 menyembunyikan baris STR dan melunakkan klaim.
+18. **Turnstile di HP dengan jam otomatis:** 3× 5G + 3× Wi-Fi; catat kode galat; cek Cloudflare → Turnstile → Analytics (solve rate 2 Des).
+19. **2FA** di Vercel, Resend, dan DomaiNesia (ketiganya kini memegang DNS, kunci email, dan domain). **Auto-renew** `binzi.id` di DomaiNesia.
+20. **V-09:** pindai commit sejak 24 Okt dengan pola STATUS H-11 sebelum UAT.
+21. **Akun peserta UAT 11 Des:** penguji daftar sendiri (email aktif) atau dibuat pemilik sehari sebelumnya; jangan memakai P1–P5.
+
+### Catatan untuk kartu berikutnya
+- **A9c** ditulis terhadap `e4c2614`; urutan A9c-1 (timer) → A9c-2 (status berjalan) → A9c-3 (Turnstile) → A9c-4 (copy + STR). Setiap PR: rencana ditinjau Claude chat dulu.
+- Setelah A9c di-merge: gladi ulang singkat C5–C6 + V-02 di HP, cek beranda/email copy, Turnstile di HP.
+- Bawa pelajaran 30 Nov no. 1–5, 1 Des no. 3–6, dan 2 Des no. 1–3.
+
+## Pembaruan 1 Des 2026 — H-04 R2, A-17 storage, dan B1 media library + sampul di-merge (baca setelah 2 Des, lalu 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
 
 Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya. Jadwal yang berlaku tetap "Rencana UAT internal 11 Des" di Pembaruan 19 Nov.
 
