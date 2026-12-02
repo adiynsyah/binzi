@@ -9,6 +9,7 @@
 import {
   createRoleAccount,
   expect,
+  newCollectedContext,
   signInViaApi,
   test,
   withE2eDb,
@@ -618,6 +619,90 @@ test.describe("target sentuh >= 44px @w360", () => {
     await expectTouchTarget(
       dialog.getByRole("button", { name: "Tutup" }),
       "✕ Tutup (dialog terbitkan)",
+    );
+  });
+
+  // Card A9 §3.5 (STATUS 30 Nov no. 5): the row actions of the user
+  // detail's "Nilai quiz" table ("Lihat laporan", "Reset…" — 46×17 before)
+  // and "Lihat profil" on the 26b report review. One member: lesson 1's
+  // quiz submitted AND reported (→ "Lihat laporan"), lesson 2's quiz
+  // submitted without a report (→ "Reset…").
+  test("CMS: Lihat laporan & Reset… (detail pengguna), Lihat profil (26b)", async ({
+    page,
+    request,
+    browser,
+  }) => {
+    const t = randomToken("tr");
+    const course = await createPublishedCourseViaApi(
+      editorContext,
+      adminContext,
+      `${t} Sentuh Laporan`,
+      { lessons: 2 },
+    );
+    const { context: memberContext } = await newCollectedContext(browser);
+    let reportNumber: number;
+    let memberEmail: string;
+    try {
+      const member = await createRoleAccount(memberContext.request, "MEMBER");
+      memberEmail = member.email;
+      await signInViaApi(memberContext, member);
+      const enroll = await memberContext.request.post(
+        `/api/progress/courses/${course.courseId}/enroll`,
+      );
+      expect(enroll.status(), await enroll.text()).toBe(201);
+      const attemptIds: string[] = [];
+      for (const lesson of course.lessons) {
+        const started = await memberContext.request.post(
+          `/api/quiz/lessons/${lesson.id}/attempt`,
+          { data: {} },
+        );
+        expect(started.status(), await started.text()).toBe(201);
+        const attemptId = ((await started.json()) as { data: { attemptId: string } })
+          .data.attemptId;
+        const submitted = await memberContext.request.post(
+          `/api/quiz/attempts/${attemptId}/submit`,
+          { data: {} },
+        );
+        expect(submitted.status(), await submitted.text()).toBe(200);
+        attemptIds.push(attemptId);
+      }
+      const report = await memberContext.request.post(
+        `/api/quiz/attempts/${attemptIds[0]}/report`,
+        {
+          data: {
+            category: "OTHER",
+            description: "Cerita netral untuk tes target sentuh e2e.",
+          },
+        },
+      );
+      expect(report.status(), await report.text()).toBe(201);
+      reportNumber = ((await report.json()) as { data: { number: number } }).data.number;
+    } finally {
+      await memberContext.close();
+    }
+
+    const rows = await withE2eDb(
+      (sql) => sql`select id from users where email = ${memberEmail}`,
+    );
+    const memberId = rows[0]?.id as string;
+    expect(memberId, "member id").toBeTruthy();
+
+    const admin = await createRoleAccount(request, "ADMIN");
+    await signInViaApi(page.context(), admin);
+    await page.goto(`/cms/pengguna/${memberId}`);
+    await expectTouchTarget(
+      page.getByRole("link", { name: "Lihat laporan" }),
+      "Lihat laporan (tabel nilai detail pengguna)",
+    );
+    await expectTouchTarget(
+      page.getByRole("link", { name: "Reset…" }),
+      "Reset… (tabel nilai detail pengguna)",
+    );
+
+    await page.goto(`/cms/reset-attempt/${reportNumber}`);
+    await expectTouchTarget(
+      page.getByRole("link", { name: "Lihat profil" }),
+      "Lihat profil (26b)",
     );
   });
 });

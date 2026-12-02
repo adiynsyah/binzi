@@ -80,7 +80,8 @@ export function ResetAttemptReview({ data }: { data: ReportReviewDTO }) {
                 <Link
                   href={`/cms/pengguna/${data.reporter.id}`}
                   prefetch={false}
-                  className="font-bold text-primary-deep underline-offset-2 hover:underline"
+                  // 44px touch target inside the meta line (card A9 §3.5).
+                  className="inline-flex min-h-(--height-touch-min) items-center font-bold text-primary-deep underline-offset-2 hover:underline"
                 >
                   Lihat profil
                 </Link>{" "}
