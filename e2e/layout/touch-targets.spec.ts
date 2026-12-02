@@ -26,6 +26,7 @@ import {
   openCmsDrawer,
   openGuestMenu,
   randomToken,
+  TOUCH_MIN_BOUND,
 } from "./helpers";
 
 /** Asserts every element of `locator` (must resolve to >= 1). */
@@ -319,11 +320,11 @@ test.describe("target sentuh >= 44px @w360", () => {
     expect(
       hitArea.width,
       "toggle Wajib berurutan: hit area (incl. ::before) width >= 44",
-    ).toBeGreaterThanOrEqual(44);
+    ).toBeGreaterThanOrEqual(TOUCH_MIN_BOUND);
     expect(
       hitArea.height,
       "toggle Wajib berurutan: hit area (incl. ::before) height >= 44",
-    ).toBeGreaterThanOrEqual(44);
+    ).toBeGreaterThanOrEqual(TOUCH_MIN_BOUND);
 
     await page.getByRole("button", { name: "+ Tambah materi" }).click();
     const dialog = page.getByRole("dialog");
