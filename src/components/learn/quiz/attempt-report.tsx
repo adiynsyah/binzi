@@ -19,6 +19,7 @@ import type {
 } from "@/modules/recovery/service";
 
 import { AttemptReportForm } from "./attempt-report-form";
+import { ReportStateHeading } from "./report-heading-focus";
 
 const EYEBROW_CLASS =
   "font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-text-meta";
@@ -95,10 +96,10 @@ function PendingState({ data }: { data: ReportPendingDTO }) {
           Laporan #R-{data.number} · {data.createdAt}
         </span>
       </div>
-      <h1 className={H1_CLASS}>Laporan Anda sedang diperiksa</h1>
+      <ReportStateHeading className={H1_CLASS}>Laporan Anda sedang diperiksa</ReportStateHeading>
       <p className="mt-3 text-[15px] leading-relaxed text-text-body">
-        Admin memeriksa catatan sistem attempt ini. Biasanya selesai dalam 1×24
-        jam kerja. Hasilnya muncul di halaman ini.
+        Admin memeriksa catatan sistem attempt ini. Biasanya selesai dalam 24
+        jam. Hasilnya muncul di halaman ini.
       </p>
       <ol className="mt-5 space-y-4 rounded-card border border-border bg-surface p-5">
         {steps.map((step) => (
@@ -153,7 +154,7 @@ function ApprovedState({ data }: { data: ReportApprovedDTO }) {
   return (
     <section className="mt-3 rounded-card border border-success bg-success-tint p-5">
       <span className={cn(PILL_CLASS, "bg-success text-surface")}>Reset disetujui</span>
-      <h1 className={H1_CLASS}>Kesempatan Anda dikembalikan</h1>
+      <ReportStateHeading className={H1_CLASS}>Kesempatan Anda dikembalikan</ReportStateHeading>
       <p className="mt-3 wrap-anywhere whitespace-pre-line text-[15px] leading-relaxed text-text-body">
         {data.decisionReason}
       </p>
@@ -161,7 +162,11 @@ function ApprovedState({ data }: { data: ReportApprovedDTO }) {
         Ditinjau admin · {data.decidedAt} · Alasan dicatat di audit log
       </p>
       <div className="mt-5">
-        <Link href={data.quizHref} className={buttonVariants({ variant: "primary" })}>
+        {/* 7i-3: the redo action sits in the green box — success, not red. */}
+        <Link
+          href={data.quizHref}
+          className={buttonVariants({ variant: "success" })}
+        >
           {data.kind === "FINAL"
             ? "Kerjakan ulang Final Quiz"
             : `Kerjakan ulang quiz materi ${data.lessonPosition}`}
@@ -186,7 +191,7 @@ export function AttemptReport({ data }: { data: AttemptReportPageDTO }) {
       ) : data.state === "ditolak" ? (
         <section className="mt-3 rounded-card border border-border bg-surface p-5">
           <span className={cn(PILL_CLASS, "bg-fill text-text-muted")}>Reset ditolak</span>
-          <h1 className={H1_CLASS}>Nilai {data.scorePercent} tetap berlaku</h1>
+          <ReportStateHeading className={H1_CLASS}>Nilai {data.scorePercent} tetap berlaku</ReportStateHeading>
           <p className="mt-3 wrap-anywhere whitespace-pre-line text-[15px] leading-relaxed text-text-body">
             {data.decisionReason}
           </p>
@@ -198,7 +203,7 @@ export function AttemptReport({ data }: { data: AttemptReportPageDTO }) {
         </section>
       ) : (
         <>
-          <h1 className={H1_CLASS}>Quiz ini sudah pernah direset</h1>
+          <ReportStateHeading className={H1_CLASS}>Quiz ini sudah pernah direset</ReportStateHeading>
           <p className="mt-3 text-[15px] leading-relaxed text-text-body">
             Setiap quiz hanya bisa direset satu kali, jadi attempt ini tidak bisa
             dilaporkan lagi.
