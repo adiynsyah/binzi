@@ -96,8 +96,8 @@ Kalau lolos, Fase 0 selesai dan kita menulis kartu Sprint S1.
 
 Kerjakan kapan saja sebelum peserta penelitian atau publik mulai memakai BINZI — boleh sambil Sprint S1–S6 berjalan. Domain & DNS dikelola di Vercel. Setelah ini, email sungguhan bisa dikirim ke user dan login Google bisa dipublikasikan.
 
-- [ ] **30.** 👤 Kamu · [H-03](fase-0/H-03-domain-dan-dns-di-vercel.md) — Domain & DNS di Vercel
-- [ ] **31.** 👤 Kamu · [H-07](fase-0/H-07-resend-domain-pengirim-email.md) — Resend: domain pengirim email
+- [ ] **30.** 👤 Kamu · [H-03](fase-0/H-03-domain-dan-dns-di-vercel.md) — Domain & DNS di Vercel · *sebagian 2 Des: `binzi.id` (DomaiNesia) → Vercel DNS; situs belum dipindah (putaran 2, STATUS 2 Des)*
+- [x] **31.** 👤 Kamu · [H-07](fase-0/H-07-resend-domain-pengirim-email.md) — Resend: domain pengirim email · *✅ 2 Des: `mail.binzi.id` Verified (Tokyo), Production `MAIL_TRANSPORT=resend`, uji Gmail PASS (STATUS 2 Des)*
 
 ---
 
@@ -154,8 +154,8 @@ Jadwal dan keputusannya di `STATUS.md` (bagian "Pembaruan 3 Nov", "Pembaruan 8 N
 - [x] 🤖 [S3-01](sprint-3/S3-01-quiz-materi.md) — Quiz materi: tombol + dialog konfirmasi (7d), aturan (7e), satu soal per layar dengan navigator (7g/7u), simpan otomatis + 28c, kumpulkan, hasil & pembahasan, nilai di Daftar materi · *✅ PR #138 (19 Nov; terlambat 2 hari); perapian masuk kartu A2 (STATUS 19 Nov)*
 - [x] 👤 ~~Kartu kecil seed binzi-dev "[DEMO]"~~ — diganti (keputusan 19 Nov): kursus "[DEMO]" 2 materi + 30 soal diketik lewat CMS di Production; penonton internal
 - [x] 🤖 [S5-02](sprint-5/S5-02-final-quiz-versi-demo.md) — Final Quiz versi demo: gerbang semua materi selesai, aturan 7h, runner S3-01, hasil + Nilai Akhir 60/40, status kursus Lulus/Selesai — tanpa halaman "Nilai Saya" (dipotong 14 Nov) · *✅ PR #140 (19 Nov); tes e2e 10 quiz materi diperbaiki di #141 (bukan flaky — STATUS 19 Nov); perapian masuk kartu A2*
-- [ ] 👤 Akun demo per peran di Production — lewat `/cms/pengguna` (SUPER_ADMIN binzi-dev ✓ 1 Des) · *dipakai untuk UAT — sebelum A9*
-- [ ] 👤 Ketik kursus "[DEMO]" lewat CMS (EDITOR) · kirim · setujui & terbitkan (ADMIN) · pasang video *unlisted* (`npm run video:youtube:binzi-dev`, `--durasi` = durasi asli) · `system_settings` ✓ 19 Nov (10/60/40) · *sebelum A9 (UAT)*
+- [x] 👤 Akun demo per peran di Production — lewat `/cms/pengguna` (SUPER_ADMIN binzi-dev ✓ 1 Des) · *✅ 2 Des: UAT Admin, UAT Ahli Gizi, peserta P1–P5 (STATUS 2 Des)*
+- [x] 👤 Ketik kursus "[DEMO]" lewat CMS (EDITOR) · kirim · setujui & terbitkan (ADMIN) · pasang video *unlisted* (`npm run video:youtube:binzi-dev`, `--durasi` = durasi asli) · `system_settings` ✓ 19 Nov (10/60/40) · *✅ 2 Des: terbit, bersampul, 2 video*
 - [x] 👤 Region fungsi Vercel → Singapura (Settings → Functions), ukur `/belajar` sebelum & sesudah (STATUS 9 Nov) · *✅ 10 Nov: `/belajar` 1,64 s → ±0,12 s (STATUS 10 Nov)*
 - [ ] ~~👤 Gladi resik · Kam 19 Nov siang~~ — diganti A9 (gladi UAT)
 - [ ] ~~👤 Demo alur utuh dengan data contoh · Jum 20 Nov~~ — **dibatalkan 19 Nov**
@@ -174,7 +174,7 @@ Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", b
 - [x] 🤖 **A6** · [S5-05](sprint-5/S5-05-profil-dasar.md) — profil dasar `/profil` (9c): ubah nama, ubah password, logout semua perangkat · *✅ PR #154 (22 Nov, tiga putaran tinjauan)*
 - [x] 🤖 **A7** · [S3-03](sprint-3/S3-03-lapor-gangguan-dan-reset-attempt.md) — lapor gangguan quiz (7i, 7l) + `/cms/reset-attempt` (26a–26c) · *✅ PR #156 (28 Nov, satu putaran tinjauan + satu perbaikan copy); migrasi `0002` binzi-dev ✓; perapian putaran 2 di STATUS 28 Nov*
 - [x] 🤖 **A8** · [S5-06](sprint-5/S5-06-pengguna-cms.md) — pengguna CMS `/cms/pengguna` (25a–25d): daftar + cari + saringan, detail progres & nilai, nonaktifkan + gerbang masuk akun nonaktif, ubah peran (Super admin), riwayat admin · *✅ PR #158 (30 Nov, satu putaran perbaikan, tanpa migrasi); verifikasi manual 1–6 ✓; perapian putaran 2 di STATUS 30 Nov*
-- [ ] 🤖👤 **A9** — stabilisasi + gladi UAT: cek 360/768/1280, checklist §12.6, skenario UAT dijalankan sekali penuh · *±2½ hari*
+- [ ] 🤖👤 **A9** — stabilisasi + gladi UAT: cek 360/768/1280, checklist §12.6, skenario UAT dijalankan sekali penuh · *A9a ✅ PR #167 (2 Des) · A9b gladi ✅ 2 Des (0 blocker, 6 mayor) · A9c [kartu](uat/A9c-perbaikan-temuan-gladi.md): A9c-1 … A9c-4 sebelum Sen 7 Des, E-1 email ✅ 2 Des*
 - [ ] 👤 **UAT internal putaran 1** · *Jum 11 Des*
 
 | Minggu | Kartu | Titik cek |
