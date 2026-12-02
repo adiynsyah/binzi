@@ -13,6 +13,9 @@
 // (which then renders the read-only decision). The radios are NOT disabled
 // while submitting: a disabled radio drops focus, which would undo the
 // focus-on-error move (the inFlight ref blocks a double submit instead).
+// Focus after success (card A9 §3.2): the form leaves the DOM on refresh,
+// so focus moves to the page h1 "Laporan R-…" first — it stays in place
+// across the refresh (the A8 user-admin-dialogs pattern).
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -35,6 +38,9 @@ const SESSION_ENDED_MESSAGE =
 const GENERIC_MESSAGE = "Terjadi kesalahan. Coba lagi.";
 
 type FormValues = z.input<typeof decideReportInput>;
+
+/** id of the 26b page h1 (reset-attempt-review.tsx) — the focus target. */
+export const REPORT_REVIEW_HEADING_ID = "laporan-tinjau-judul";
 
 export type ResetAttemptDecisionFormProps = {
   number: number;
@@ -94,6 +100,7 @@ export function ResetAttemptDecisionForm({
         },
       );
       if (response.ok) {
+        document.getElementById(REPORT_REVIEW_HEADING_ID)?.focus();
         reset();
         router.refresh();
         return;

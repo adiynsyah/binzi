@@ -85,6 +85,11 @@ describe("AttemptReport", () => {
   it("menunggu: pill, number, the three steps as an ordered list, next lesson link", () => {
     render(<AttemptReport data={pending} />);
     expect(h1()).toBe("Laporan Anda sedang diperiksa");
+    // Card A9 §3.3: calendar deadline copy, no "1×24 jam kerja".
+    expect(
+      screen.getByText(/Biasanya selesai dalam 24 jam\. Hasilnya muncul di halaman ini\./),
+    ).toBeTruthy();
+    expect(screen.queryByText(/1×24|jam kerja/)).toBeNull();
     expect(screen.getByText("Quiz materi 2 · Status laporan")).toBeTruthy();
     expect(screen.getByText("Menunggu ditinjau")).toBeTruthy();
     expect(screen.getByText("Laporan #R-2291 · 19 Sep 2026 14.09 WIB")).toBeTruthy();
@@ -136,6 +141,10 @@ describe("AttemptReport", () => {
     expect(
       screen.getByRole("link", { name: "Kerjakan ulang quiz materi 2" }).getAttribute("href"),
     ).toBe(QUIZ);
+    // Card A9 §3.4: the redo button in the green 7i-3 box is success, not red.
+    const redo = screen.getByRole("link", { name: "Kerjakan ulang quiz materi 2" });
+    expect(redo.className).toContain("bg-success");
+    expect(redo.className).not.toContain("bg-primary");
     unmount();
     render(
       <AttemptReport

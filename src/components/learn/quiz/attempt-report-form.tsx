@@ -9,10 +9,12 @@
 // Success resets the form (a reopened form is empty) and refreshes the
 // server tree — the page becomes the "menunggu" state. 409 / 401 / other
 // failures show one error banner; 401 keeps the StartCourseButton copy.
+// Focus after success (card A9 §3.2): the form leaves a one-shot request
+// that the new state's h1 consumes (report-heading-focus.tsx).
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 
@@ -27,6 +29,11 @@ import {
   createReportInput,
   type CreateReportInput,
 } from "@/modules/recovery/schema";
+
+import {
+  clearReportHeadingFocus,
+  requestReportHeadingFocus,
+} from "./report-heading-focus";
 
 const SESSION_ENDED_MESSAGE =
   "Sesi Anda berakhir. Muat ulang halaman untuk masuk lagi.";
@@ -59,6 +66,16 @@ export function AttemptReportForm({ attemptId, cancelHref }: AttemptReportFormPr
     defaultValues: { description: "" },
   });
   const [error, setError] = useState<string | null>(null);
+  // True once a send succeeded: only then may the focus request outlive
+  // this form (it is consumed by the next state's h1).
+  const succeeded = useRef(false);
+  useEffect(() => {
+    // A fresh form: any request left by a refresh that never landed is stale.
+    clearReportHeadingFocus();
+    return () => {
+      if (!succeeded.current) clearReportHeadingFocus();
+    };
+  }, []);
 
   async function submitValidated(values: CreateReportInput): Promise<void> {
     if (inFlight.current) return;
@@ -74,10 +91,13 @@ export function AttemptReportForm({ attemptId, cancelHref }: AttemptReportFormPr
         }),
       });
       if (response.ok) {
+        succeeded.current = true;
+        requestReportHeadingFocus();
         reset();
         router.refresh();
         return;
       }
+      clearReportHeadingFocus();
       setError(
         response.status === 409
           ? ALREADY_REPORTED_MESSAGE
@@ -86,6 +106,7 @@ export function AttemptReportForm({ attemptId, cancelHref }: AttemptReportFormPr
             : GENERIC_MESSAGE,
       );
     } catch {
+      clearReportHeadingFocus();
       setError(GENERIC_MESSAGE);
     } finally {
       inFlight.current = false;

@@ -33,10 +33,12 @@ export default async function LearnLayout({
       <SkipLink />
       <MemberHeader user={{ name: profile.name, email: profile.email }} />
       {/* Bottom padding reserves space for the fixed bottom nav (< 768)
-          so the last content is never covered; ≥ 768 the bar is gone. */}
+          so the last content is never covered; ≥ 768 the bar is gone and
+          the page keeps a bottom margin equal to its pt-8 top (card A9
+          §3.1 — the last card used to touch the bottom edge). */}
       <main
         id="konten-utama"
-        className="flex-1 bg-surface pb-[calc(62px+env(safe-area-inset-bottom))] md:pb-0"
+        className="flex-1 bg-surface pb-[calc(62px+env(safe-area-inset-bottom))] md:pb-8"
       >
         {children}
       </main>

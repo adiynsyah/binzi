@@ -107,6 +107,12 @@ async function main(): Promise<void> {
     // Email and role are forwarded AS-IS; scripts/set-role.ts validates
     // them itself. Run directly through tsx WITHOUT --env-file flags so
     // .env.local is never loaded (the child env carries the file value).
+    // Fewer than two arguments: print THIS wrapper's usage (the child's
+    // own text names plain `user:role`) before .env.binzi-dev is read.
+    if (rest.length < 2) {
+      printUsage();
+      process.exit(1);
+    }
     const targets = resolveFromFile(["DATABASE_URL"]);
     const target = targets.get("DATABASE_URL");
     if (!target) fail("DATABASE_URL tidak terpecahkan");

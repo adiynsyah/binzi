@@ -102,6 +102,12 @@ function doneCell(row: QuizRowWithReport): { text: string; className?: string } 
 }
 
 const LINK = "font-bold text-primary-deep underline-offset-2 hover:underline";
+// Row actions of the "Nilai quiz" table stand alone in their cell — a
+// 44px touch target (card A9 §3.5; were 46×17 at 360).
+const ROW_ACTION = cn(
+  LINK,
+  "inline-flex min-h-(--height-touch-min) min-w-(--height-touch-min) items-center justify-end",
+);
 
 export function UserDetail({
   user,
@@ -231,7 +237,11 @@ export function UserDetail({
                 Nilai quiz
               </h2>
               {reports.length > 0 ? (
-                <Link href={reportLink} className={cn(LINK, "text-sm")}>
+                // Standalone link beside the h2: 44px tall (A9 sweep §5).
+                <Link
+                  href={reportLink}
+                  className={cn(LINK, "inline-flex min-h-(--height-touch-min) items-center text-sm")}
+                >
                   Laporan gangguan: {reports.length} →
                 </Link>
               ) : null}
@@ -287,11 +297,11 @@ export function UserDetail({
                           </td>
                           <td className="text-right text-sm sm:py-3">
                             {row.report !== null ? (
-                              <Link href={`/cms/reset-attempt/${row.report.number}`} className={LINK}>
+                              <Link href={`/cms/reset-attempt/${row.report.number}`} className={ROW_ACTION}>
                                 Lihat laporan
                               </Link>
                             ) : row.resettable ? (
-                              <Link href={resetHref} className={LINK}>
+                              <Link href={resetHref} className={ROW_ACTION}>
                                 Reset…
                               </Link>
                             ) : (

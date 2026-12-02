@@ -4,8 +4,8 @@
 // v1.5) — it is deliberately NOT derived from ROUTE_RULES or cms-nav.ts: an
 // oracle that changes together with the code catches nothing. Page statuses
 // are read with cookie-carrying API requests that do NOT follow redirects.
-import { randomBytes } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { expect, test } from "./fixtures";
@@ -385,5 +385,131 @@ test.describe("API RBAC", () => {
     expect(after.status()).toBeLessThan(400);
     expect(locationPath(after)).toBe(guestRedirect("/cms"));
     await context.close();
+  });
+});
+
+// ------------------------------------------------- API RBAC matrix (A9 §4)
+
+/**
+ * V-04 for EVERY CMS API route × exported method (card A9 §4). Written
+ * EXPLICITLY (PRD §3.2/§7.2 + the card list), not derived from the route
+ * files — the oracle below only checks that this table and the files agree.
+ * Requests are made ONLY as roles that must be refused (owner decision):
+ * guest → 401 UNAUTHORIZED, MEMBER → 403, and every staff role BELOW the
+ * minimum → 403. A role that passes is never used, so no route runs past
+ * its guard and nothing is written. Every 403 must be the ROLE guard's own
+ * (code FORBIDDEN + "Aksi ini memerlukan peran …"), not some later 403.
+ */
+const API_EXPECTATIONS: readonly {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  path: string;
+  minRole: "EDITOR" | "ADMIN" | "SUPER_ADMIN";
+}[] = [
+  { method: "GET", path: "/api/cms/ping", minRole: "EDITOR" },
+  { method: "GET", path: "/api/cms/courses", minRole: "EDITOR" },
+  { method: "POST", path: "/api/cms/courses", minRole: "EDITOR" },
+  { method: "PATCH", path: "/api/cms/courses/[id]", minRole: "EDITOR" },
+  { method: "PUT", path: "/api/cms/courses/[id]/cover", minRole: "EDITOR" },
+  { method: "DELETE", path: "/api/cms/courses/[id]/cover", minRole: "EDITOR" },
+  { method: "PUT", path: "/api/cms/courses/[id]/description", minRole: "EDITOR" },
+  { method: "POST", path: "/api/cms/courses/[id]/lessons", minRole: "EDITOR" },
+  { method: "PATCH", path: "/api/cms/courses/[id]/lessons/[lessonId]", minRole: "EDITOR" },
+  { method: "POST", path: "/api/cms/courses/[id]/submit", minRole: "EDITOR" },
+  { method: "POST", path: "/api/cms/courses/[id]/publish", minRole: "ADMIN" },
+  { method: "GET", path: "/api/cms/media", minRole: "EDITOR" },
+  { method: "POST", path: "/api/cms/media", minRole: "EDITOR" },
+  { method: "PATCH", path: "/api/cms/media/[id]", minRole: "EDITOR" },
+  { method: "DELETE", path: "/api/cms/media/[id]", minRole: "EDITOR" },
+  { method: "POST", path: "/api/cms/quizzes/[quizId]/questions", minRole: "EDITOR" },
+  { method: "PATCH", path: "/api/cms/quizzes/[quizId]/questions/[questionId]", minRole: "EDITOR" },
+  { method: "POST", path: "/api/cms/reset-attempt/attempts/[attemptId]/reset", minRole: "ADMIN" },
+  { method: "POST", path: "/api/cms/reset-attempt/reports/[nomor]/decision", minRole: "ADMIN" },
+  { method: "POST", path: "/api/cms/users/[userId]/role", minRole: "SUPER_ADMIN" },
+  { method: "POST", path: "/api/cms/users/[userId]/status", minRole: "ADMIN" },
+  { method: "DELETE", path: "/api/cms/users/[userId]/sessions", minRole: "ADMIN" },
+];
+
+const ROLE_ORDER = ["MEMBER", "EDITOR", "ADMIN", "SUPER_ADMIN"] as const;
+
+/** Every exported HTTP method of every route.ts under src/app/api/cms. */
+function listCmsApiRoutes(): string[] {
+  const root = resolve(process.cwd(), "src/app/api/cms");
+  const found: string[] = [];
+  const walk = (dir: string, prefix: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        walk(join(dir, entry.name), `${prefix}/${entry.name}`);
+      } else if (entry.name === "route.ts") {
+        const source = readFileSync(join(dir, entry.name), "utf8");
+        const methods = source.matchAll(
+          /^export\s+(?:async\s+function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b/gm,
+        );
+        for (const [, method] of methods) found.push(`${method} ${prefix}`);
+      }
+    }
+  };
+  walk(root, "/api/cms");
+  return found.sort();
+}
+
+/** Dynamic segments → ids that exist nowhere (the guard runs first). */
+function concretePath(path: string): string {
+  return path
+    .replace("[nomor]", "2147483647")
+    .replace(/\[[A-Za-z]+\]/g, () => randomUUID());
+}
+
+test.describe("API RBAC: matriks semua route /api/cms (V-04)", () => {
+  test("every CMS API route × method has a row (oracle)", () => {
+    expect(
+      API_EXPECTATIONS.map((row) => `${row.method} ${row.path}`).sort(),
+    ).toEqual(listCmsApiRoutes());
+  });
+
+  test("tamu 401 UNAUTHORIZED; MEMBER dan peran di bawah minimum 403 FORBIDDEN (role guard)", async ({
+    browser,
+    request,
+  }) => {
+    const contexts = new Map<string, import("@playwright/test").BrowserContext>();
+    try {
+      // Only roles that are refused somewhere: MEMBER, EDITOR, ADMIN.
+      for (const role of ["MEMBER", "EDITOR", "ADMIN"] as const) {
+        const account = await createRoleAccount(request, role);
+        const { context } = await newCollectedContext(browser);
+        await signInViaApi(context, account);
+        contexts.set(role, context);
+      }
+
+      for (const row of API_EXPECTATIONS) {
+        const url = concretePath(row.path);
+        const label = `${row.method} ${row.path}`;
+
+        const guest = await request.fetch(url, { method: row.method, data: {} });
+        expect.soft(guest.status(), `${label} tamu`).toBe(401);
+        const guestBody = (await guest.json().catch(() => null)) as {
+          error?: { code?: string };
+        } | null;
+        expect.soft(guestBody?.error?.code, `${label} tamu code`).toBe("UNAUTHORIZED");
+
+        const refused = ROLE_ORDER.slice(0, ROLE_ORDER.indexOf(row.minRole));
+        for (const role of refused) {
+          const context = contexts.get(role)!;
+          const response = await context.request.fetch(url, {
+            method: row.method,
+            data: {},
+          });
+          expect.soft(response.status(), `${label} ${role}`).toBe(403);
+          const body = (await response.json().catch(() => null)) as {
+            error?: { code?: string; message?: string };
+          } | null;
+          expect.soft(body?.error?.code, `${label} ${role} code`).toBe("FORBIDDEN");
+          expect
+            .soft(body?.error?.message ?? "", `${label} ${role} = penjaga peran`)
+            .toMatch(/^Aksi ini memerlukan peran /);
+        }
+      }
+    } finally {
+      for (const context of contexts.values()) await context.close();
+    }
   });
 });

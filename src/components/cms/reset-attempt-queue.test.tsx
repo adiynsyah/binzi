@@ -52,6 +52,9 @@ describe("ResetAttemptQueue", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Reset attempt");
     expect(screen.getByText("Pengaturan / Reset attempt")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/§|\([A-Z]{1,4}-[0-9]+\)/);
+    // Card A9 (owner Q5): calendar deadline, same as 7i — no "1×24 jam kerja".
+    expect(screen.getByText(/Janji ke user: diputuskan dalam 24 jam\./)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/1×24|jam kerja/);
     expect(
       screen.getByRole("link", { name: "Reset tanpa laporan…" }).getAttribute("href"),
     ).toBe("/cms/reset-attempt/baru");

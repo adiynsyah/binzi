@@ -105,13 +105,28 @@ export function CreateCourseDialog({ open, onOpenChange }: CreateCourseDialogPro
   const { ref: registerSlugRef, ...slugProps } = register("slug");
   const { ref: registerSummaryRef, ...summaryProps } = register("summary");
 
+  // Slug focus requests (card A9 §2.3): opening edit mode and focusing the
+  // input it renders must happen AFTER React commits that input. A
+  // requestAnimationFrame could fire before the commit (ref still null —
+  // the CI flake of cms-kursus.spec.ts:155), so the request is state and
+  // the focus runs in an effect, which always follows the commit that
+  // mounted the input (setSlugEdited and the request batch together).
+  const [slugFocusRequest, setSlugFocusRequest] = useState(0);
+  useEffect(() => {
+    if (slugFocusRequest > 0) slugRef.current?.focus();
+  }, [slugFocusRequest]);
+
+  function openSlugEditAndFocus() {
+    setSlugEdited(true);
+    setSlugFocusRequest((n) => n + 1);
+  }
+
   function focusFirstInvalid(paths: string[]) {
     const order = ["title", "slug", "level", "summary"];
     const first = order.find((key) => paths.includes(key));
     if (first === undefined) return;
     if (first === "slug") {
-      if (!slugEdited) setSlugEdited(true);
-      requestAnimationFrame(() => slugRef.current?.focus());
+      openSlugEditAndFocus();
       return;
     }
     if (first === "level") {
@@ -280,10 +295,7 @@ export function CreateCourseDialog({ open, onOpenChange }: CreateCourseDialogPro
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => {
-                    setSlugEdited(true);
-                    requestAnimationFrame(() => slugRef.current?.focus());
-                  }}
+                  onClick={openSlugEditAndFocus}
                 >
                   Ubah
                 </Button>

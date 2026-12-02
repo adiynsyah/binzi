@@ -75,6 +75,19 @@ export async function expectNoHorizontalScroll(
   }
 }
 
+/** §14.1 minimum touch-target size (px). */
+export const TOUCH_MIN_PX = 44;
+
+/**
+ * Sub-pixel tolerance (card A9 §2.1): layout can land a 44px box at
+ * 43.99999… (seen in CI on cms-pengguna, 1 Dec). 0.01 absorbs float noise
+ * while a real 43px box still fails. The ONE place the bound is computed.
+ */
+export const TOUCH_EPSILON_PX = 0.01;
+
+/** Lower bound every touch-target comparison uses. */
+export const TOUCH_MIN_BOUND = TOUCH_MIN_PX - TOUCH_EPSILON_PX;
+
 /** §14.1: width AND height of the box must be >= 44px. */
 export async function expectTouchTarget(
   locator: Locator,
@@ -82,8 +95,12 @@ export async function expectTouchTarget(
 ): Promise<void> {
   const box = await locator.boundingBox();
   expect(box, `${label}: rendered`).toBeTruthy();
-  expect(box!.width, `${label}: width >= 44`).toBeGreaterThanOrEqual(44);
-  expect(box!.height, `${label}: height >= 44`).toBeGreaterThanOrEqual(44);
+  expect(box!.width, `${label}: width >= ${TOUCH_MIN_PX}`).toBeGreaterThanOrEqual(
+    TOUCH_MIN_BOUND,
+  );
+  expect(box!.height, `${label}: height >= ${TOUCH_MIN_PX}`).toBeGreaterThanOrEqual(
+    TOUCH_MIN_BOUND,
+  );
 }
 
 /** Measure-only companion to expectTouchTarget (reported in the PR). */
