@@ -138,6 +138,11 @@ describe("ResetAttemptReview", () => {
     await waitFor(() => expect(reasonBox().value).toBe(""));
     expect((screen.getByLabelText(/Setujui reset/) as HTMLInputElement).checked).toBe(false);
     expect(submitButton().textContent).toBe("Simpan keputusan");
+    // Card A9 §3.2: focus lands on the page h1, which survives the refresh
+    // (the form itself is replaced by the read-only decision).
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 1, name: "Laporan R-2291" }),
+    );
   });
 
   it("409 → Banner with the server message", async () => {
@@ -152,6 +157,10 @@ describe("ResetAttemptReview", () => {
       "Final Quiz kursus ini sudah dimulai.",
     );
     expect(mockRouter.refresh).not.toHaveBeenCalled();
+    // A failed decision never moves focus to the h1.
+    expect(document.activeElement).not.toBe(
+      screen.getByRole("heading", { level: 1, name: "Laporan R-2291" }),
+    );
   });
 
   it("decided report: read-only panel, no form", () => {

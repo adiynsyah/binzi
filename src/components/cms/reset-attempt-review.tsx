@@ -11,7 +11,10 @@ import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import type { ReportReviewDTO } from "@/modules/recovery/service";
 
-import { ResetAttemptDecisionForm } from "./reset-attempt-decision-form";
+import {
+  REPORT_REVIEW_HEADING_ID,
+  ResetAttemptDecisionForm,
+} from "./reset-attempt-decision-form";
 import { DeadlineText, ReportStatusPill } from "./reset-attempt-status";
 
 const BOX = "rounded-card border border-border bg-surface p-5";
@@ -44,7 +47,11 @@ export function ResetAttemptReview({ data }: { data: ReportReviewDTO }) {
           <span aria-hidden="true" className="text-text-subtle">
             /
           </span>
-          <h1 className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-text-meta">
+          <h1
+            id={REPORT_REVIEW_HEADING_ID}
+            tabIndex={-1}
+            className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-text-meta outline-none"
+          >
             Laporan R-{data.number}
           </h1>
         </div>

@@ -206,6 +206,10 @@ test("1. lapor → setujui → kerjakan ulang", async ({ page }, testInfo) => {
   await page.getByLabel(/Ceritakan singkat/).fill(STORY);
   await page.getByRole("button", { name: "Kirim laporan", exact: true }).click();
   await expect(page.getByText("Menunggu ditinjau", { exact: true })).toBeVisible();
+  // Card A9 §3.2: focus follows to the new state's h1, not <body>.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Laporan Anda sedang diperiksa", exact: true }),
+  ).toBeFocused();
   const numberText = await page.getByText(/^Laporan #R-\d+ · /).textContent();
   const reportNumber = Number(/#R-(\d+)/.exec(numberText ?? "")![1]);
   await sweepWidths(page, testInfo, "laporan-menunggu");
@@ -240,6 +244,10 @@ test("1. lapor → setujui → kerjakan ulang", async ({ page }, testInfo) => {
     const decision = admin.getByRole("complementary", { name: "Keputusan" });
     await expect(decision.getByText(/^Diputuskan oleh /)).toBeVisible();
     await expect(decision.getByText("Disetujui", { exact: true })).toBeVisible();
+    // Card A9 §3.2: focus on the page h1 after "Simpan keputusan".
+    await expect(
+      admin.getByRole("heading", { level: 1, name: `Laporan R-${reportNumber}`, exact: true }),
+    ).toBeFocused();
   } finally {
     await admin.close();
   }
@@ -249,6 +257,10 @@ test("1. lapor → setujui → kerjakan ulang", async ({ page }, testInfo) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Kesempatan Anda dikembalikan", exact: true }),
   ).toBeVisible();
+  // A plain page load never moves focus (no pending request).
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Kesempatan Anda dikembalikan", exact: true }),
+  ).not.toBeFocused();
   const approved = page.locator("section", {
     has: page.getByRole("heading", { level: 1, name: "Kesempatan Anda dikembalikan" }),
   });
@@ -285,6 +297,9 @@ test("2. lapor → tolak", async ({ page }) => {
     await expect(
       admin.getByRole("complementary", { name: "Keputusan" }).getByText("Ditolak", { exact: true }),
     ).toBeVisible();
+    await expect(
+      admin.getByRole("heading", { level: 1, name: `Laporan R-${reportNumber}`, exact: true }),
+    ).toBeFocused();
   } finally {
     await admin.close();
   }
