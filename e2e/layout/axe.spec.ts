@@ -1,8 +1,9 @@
 // axe-core WCAG 2.1 A/AA (card A-19b §6) — runs in w360 and w1280 (config
 // testIgnore). The nine card pages (6 guest + /belajar + /cms + the 403)
 // are scanned per width, plus the open menu/drawer states at w360, with
-// ALL rules active (no disableRules; the only `exclude` is the Turnstile
-// container — cross-origin Cloudflare iframe). Everything serious/critical
+// ALL rules active (no disableRules; the only `exclude`s are the Turnstile
+// container — cross-origin Cloudflare iframe — and the decorative hero
+// illustration, see runAxe). Everything serious/critical
 // fails the suite: the color-contrast findings A-19b had to excuse (small
 // `text-primary`/white-on-primary ≈ 3.8:1 and `text-text-subtle` micro
 // text ≈ 3.6–3.8:1, both under the 4.5:1 AA bar) were fixed by the C-07
@@ -69,6 +70,13 @@ async function runAxe(page: Page) {
   const results = await new AxeBuilder({ page })
     .withTags([...AXE_TAGS])
     .exclude(TURNSTILE_CONTAINER)
+    // Card A9 §2.2: the Beranda hero illustration is decorative
+    // (aria-hidden) and animates continuously, so the background behind
+    // its tiny labels changes per frame and color-contrast flakes (CI run
+    // 44986808308, `.…_milkLabel`). Text inside a purely decorative image
+    // is exempt from WCAG 1.4.3 ("incidental"). Excluded by its stable
+    // data attribute — never by a hashed CSS-module class name.
+    .exclude("[data-hero-illustration]")
     .analyze();
   return results.violations;
 }

@@ -19,8 +19,10 @@ kartu A-19: alur auth & RBAC. Tata letak per lebar + axe ada di kartu A-19b.
 - `E2E_SCREENSHOT_DIR=~/folder` (di luar repo): simpan screenshot halaman
   penuh tiap halaman × lebar + state menu terbuka untuk tinjauan visual di
   Claude chat — bukan baseline, tidak di-commit.
-- axe (WCAG 2.1 A/AA) via `@axe-core/playwright`; hanya pengecualian wadah
-  Turnstile (iframe lintas origin). serious/critical menggagalkan;
+- axe (WCAG 2.1 A/AA) via `@axe-core/playwright`; hanya dua pengecualian:
+  wadah Turnstile (iframe lintas origin) dan ilustrasi hero Beranda
+  (`[data-hero-illustration]`, dekoratif `aria-hidden` yang terus beranimasi
+  — WCAG 1.4.3 *incidental*). serious/critical menggagalkan;
   moderate/minor dilampirkan ke laporan.
 
 ## Menjalankan
