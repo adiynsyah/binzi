@@ -118,13 +118,17 @@ test.describe("menu & drawer", () => {
     ).toHaveCount(1);
   });
 
-  // Card A9 §3.6 (STATUS 11 Nov): at 640–±650 the member header's five
-  // nav links ran over the Cari button. Header widths are set INSIDE the
-  // test (640/650 are not project widths); it runs once, in w768, where
-  // 768 also yields the 8t screenshot. Member: hard assertion. Guest: the
-  // same geometry is reported (annotation), not asserted — not in the card.
+  // Card A9 §3.6 (STATUS 11 Nov): at 640–±660 the member header's five
+  // nav links press against the Cari button. NOT fixed in A9a (owner
+  // decision after CI: Linux font metrics leave 0px at 640 and 7.3px at
+  // 650 even with tighter spacing — a design decision for round 2). 640
+  // and 650 are therefore MEASURED only (annotation + "[header]" log line,
+  // kept for round 2); 700 and 768 are asserted: no overlap and >= 8px
+  // left. Header widths are set INSIDE the test (640/650 are not project
+  // widths); it runs once, in w768. Guest geometry is reported only.
   const MIN_HEADER_GAP_PX = 8;
-  test("header 640/650/700/768: nav ∩ tombol Cari = ∅, sisa ≥ 8px (member)", async (
+  const MEASURE_ONLY_WIDTHS = [640, 650];
+  test("header member: 640/650 diukur; 700/768 nav ∩ Cari = ∅ dan sisa ≥ 8px", async (
     { page, request, browser },
     testInfo,
   ) => {
@@ -181,13 +185,14 @@ test.describe("menu & drawer", () => {
             type: "header",
             description: `member @${width}: sisa nav→Cari ${gap.toFixed(1)}px`,
           });
-          expect.soft(overlaps(member), `member @${width}: nav tidak menimpa Cari`).toBe(false);
-          // Owner rule (A9 plan Q2): at least 8px must remain between the
-          // last nav link and Cari — 0px (links touching the button, the
-          // old 640/650 state) is not "fits".
-          expect
-            .soft(gap, `member @${width}: sisa nav→Cari >= ${MIN_HEADER_GAP_PX}px`)
-            .toBeGreaterThanOrEqual(MIN_HEADER_GAP_PX);
+          if (!MEASURE_ONLY_WIDTHS.includes(width)) {
+            expect.soft(overlaps(member), `member @${width}: nav tidak menimpa Cari`).toBe(false);
+            // Owner rule (A9 plan Q2): at least 8px must remain between
+            // the last nav link and Cari — 0px (touching) is not "fits".
+            expect
+              .soft(gap, `member @${width}: sisa nav→Cari >= ${MIN_HEADER_GAP_PX}px`)
+              .toBeGreaterThanOrEqual(MIN_HEADER_GAP_PX);
+          }
           await maybeScreenshot(page, `header-member-${width}`, testInfo.project.name);
 
           await guest.setViewportSize({ width, height: 900 });
