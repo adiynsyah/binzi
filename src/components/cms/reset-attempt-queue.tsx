@@ -39,7 +39,7 @@ export function ResetAttemptQueue({
           <p className="mt-2 max-w-[38rem] text-[15px] leading-relaxed text-text-muted">
             Quiz hanya satu kesempatan, jadi ini satu-satunya jalan pemulihan bila
             gangguan teknis merusak nilai seseorang. Janji ke user: diputuskan dalam
-            1×24 jam kerja.
+            24 jam.
           </p>
         </div>
         <div className="shrink-0">
