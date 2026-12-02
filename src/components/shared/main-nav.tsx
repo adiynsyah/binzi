@@ -22,6 +22,10 @@ import {
  *   (Belajar replaces it and stays visible at 640), so the same rule is a
  *   no-op there.
  *
+ * Item spacing (card A9 §3.6): 20px at 640–1023, 26px from 1024. With 26px
+ * the member header's five links pressed against the Cari button at
+ * 640–650 (0px left); 20px leaves ≥ 8px there (e2e menus-drawers).
+ *
  * Active item: aria-current="page" + 2px primary underline (1a). Konsultasi
  * never lights up (§7.1) — neither active-item function can return it.
  *
@@ -45,7 +49,7 @@ export function MainNav({
   return (
     <nav
       aria-label="Utama"
-      className="ml-8 hidden items-center gap-[26px] sm:flex"
+      className="ml-8 hidden items-center gap-5 sm:flex lg:gap-[26px]"
     >
       {items.map((item) => {
         const isActive = active?.key === item.key;

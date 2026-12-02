@@ -10,6 +10,7 @@
 // NOT asserted.
 import { createRoleAccount, expect, signInViaApi, test } from "../fixtures";
 import {
+  maybeScreenshot,
   openAccountDrawer,
   openAccountDropdown,
   openCmsDrawer,
@@ -115,6 +116,93 @@ test.describe("menu & drawer", () => {
     await expect(
       page.getByRole("button", { name: "Menu akun" }),
     ).toHaveCount(1);
+  });
+
+  // Card A9 §3.6 (STATUS 11 Nov): at 640–±650 the member header's five
+  // nav links ran over the Cari button. Header widths are set INSIDE the
+  // test (640/650 are not project widths); it runs once, in w768, where
+  // 768 also yields the 8t screenshot. Member: hard assertion. Guest: the
+  // same geometry is reported (annotation), not asserted — not in the card.
+  const MIN_HEADER_GAP_PX = 8;
+  test("header 640/650/700/768: nav ∩ tombol Cari = ∅, sisa ≥ 8px (member)", async (
+    { page, request, browser },
+    testInfo,
+  ) => {
+    test.skip(testInfo.project.name !== "w768", "sekali saja (project w768)");
+    const account = await createRoleAccount(request, "MEMBER");
+    await signInViaApi(page.context(), account);
+    const guest = await browser.newPage();
+
+    // Measured from the RENDERED TEXT of the visible nav links (a Range
+    // over each link's contents): at 640 the link and nav boxes report
+    // "touching" (0px) while the glyphs of "Tentang" run on under the Cari
+    // button — boxes alone miss the overlap.
+    async function geometry(p: import("@playwright/test").Page) {
+      const header = p.locator("header");
+      const nav = await header
+        .getByRole("navigation", { name: "Utama" })
+        .evaluate((el) => {
+          const rects: DOMRect[] = [];
+          for (const link of Array.from(el.querySelectorAll("a"))) {
+            if (link.getClientRects().length === 0) continue;
+            const range = document.createRange();
+            range.selectNodeContents(link);
+            for (const r of Array.from(range.getClientRects())) {
+              if (r.width > 0) rects.push(r);
+            }
+            rects.push(link.getBoundingClientRect());
+          }
+          const left = Math.min(...rects.map((r) => r.left));
+          const right = Math.max(...rects.map((r) => r.right));
+          const top = Math.min(...rects.map((r) => r.top));
+          const bottom = Math.max(...rects.map((r) => r.bottom));
+          return { x: left, y: top, width: right - left, height: bottom - top };
+        });
+      const cari = await header.getByRole("link", { name: "Cari" }).boundingBox();
+      return { nav, cari: cari! };
+    }
+    const overlaps = (g: Awaited<ReturnType<typeof geometry>>) =>
+      g.nav.x < g.cari.x + g.cari.width &&
+      g.cari.x < g.nav.x + g.nav.width &&
+      g.nav.y < g.cari.y + g.cari.height &&
+      g.cari.y < g.nav.y + g.nav.height;
+
+    try {
+      for (const width of [640, 650, 700, 768]) {
+        await test.step(`${width}px`, async () => {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto("/belajar");
+          await waitForMemberHeader(page);
+          await page.evaluate(() => document.fonts.ready);
+          const member = await geometry(page);
+          const gap = member.cari.x - (member.nav.x + member.nav.width);
+          console.log(`[header] member @${width}: sisa nav→Cari ${gap.toFixed(1)}px`);
+          testInfo.annotations.push({
+            type: "header",
+            description: `member @${width}: sisa nav→Cari ${gap.toFixed(1)}px`,
+          });
+          expect.soft(overlaps(member), `member @${width}: nav tidak menimpa Cari`).toBe(false);
+          // Owner rule (A9 plan Q2): at least 8px must remain between the
+          // last nav link and Cari — 0px (links touching the button, the
+          // old 640/650 state) is not "fits".
+          expect
+            .soft(gap, `member @${width}: sisa nav→Cari >= ${MIN_HEADER_GAP_PX}px`)
+            .toBeGreaterThanOrEqual(MIN_HEADER_GAP_PX);
+          await maybeScreenshot(page, `header-member-${width}`, testInfo.project.name);
+
+          await guest.setViewportSize({ width, height: 900 });
+          await guest.goto("/");
+          await guest.evaluate(() => document.fonts.ready);
+          const g = await geometry(guest);
+          testInfo.annotations.push({
+            type: "header",
+            description: `tamu @${width}: sisa nav→Cari ${(g.cari.x - (g.nav.x + g.nav.width)).toFixed(1)}px${overlaps(g) ? " (TUMPANG TINDIH)" : ""}`,
+          });
+        });
+      }
+    } finally {
+      await guest.close();
+    }
   });
 
   test("MEMBER: bentuk & perilaku menu akun", async ({ page, request }, testInfo) => {
