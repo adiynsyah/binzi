@@ -698,6 +698,11 @@ test.describe("target sentuh >= 44px @w360", () => {
       page.getByRole("link", { name: "Reset…" }),
       "Reset… (tabel nilai detail pengguna)",
     );
+    // Found by the A9 §5 sweep (145×20): the link beside "Nilai quiz".
+    await expectTouchTarget(
+      page.getByRole("link", { name: /^Laporan gangguan: \d+ →$/ }),
+      "Laporan gangguan: n → (detail pengguna)",
+    );
 
     await page.goto(`/cms/reset-attempt/${reportNumber}`);
     await expectTouchTarget(

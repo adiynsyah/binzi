@@ -237,7 +237,11 @@ export function UserDetail({
                 Nilai quiz
               </h2>
               {reports.length > 0 ? (
-                <Link href={reportLink} className={cn(LINK, "text-sm")}>
+                // Standalone link beside the h2: 44px tall (A9 sweep §5).
+                <Link
+                  href={reportLink}
+                  className={cn(LINK, "inline-flex min-h-(--height-touch-min) items-center text-sm")}
+                >
                   Laporan gangguan: {reports.length} →
                 </Link>
               ) : null}
