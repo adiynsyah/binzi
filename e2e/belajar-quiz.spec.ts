@@ -940,6 +940,26 @@ test("14. jam perangkat maju 1 jam di tengah quiz: tidak terkumpul, sisa waktu t
       new URL(response.url()).pathname ===
         quizUrlOf(made.courseSlug, made.lessons[0]!.slug),
   );
+  // A page-side recorder: the end state alone is not enough — the server
+  // resync would heal a timer that briefly read the jumped wall clock, so
+  // it records whether 00:00 / "Memeriksa" / "Waktu habis" EVER appeared.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __a9c1Seen: string[] }).__a9c1Seen = seen;
+    const check = () => {
+      const text = document.body.textContent ?? "";
+      if (document.querySelector('[role="timer"]')?.textContent === "00:00") {
+        seen.push("00:00");
+      }
+      if (text.includes("Memeriksa sisa waktu")) seen.push("memeriksa");
+      if (text.includes("Waktu habis")) seen.push("waktu habis");
+    };
+    new MutationObserver(check).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
   const clocksBefore = await page.evaluate(() => ({
     date: Date.now(),
     perf: performance.now(),
@@ -963,6 +983,12 @@ test("14. jam perangkat maju 1 jam di tengah quiz: tidak terkumpul, sisa waktu t
   expect(before - afterJump).toBeGreaterThanOrEqual(0);
   expect(before - afterJump).toBeLessThanOrEqual(10);
   expect(submits, "tidak ada POST submit setelah jam dimajukan").toHaveLength(0);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __a9c1Seen: string[] }).__a9c1Seen,
+    ),
+    "timer tidak pernah 00:00, tanpa Memeriksa/Waktu habis",
+  ).toEqual([]);
 
   // Reload with the device still an hour ahead: the server's numbers win.
   await page.reload();
