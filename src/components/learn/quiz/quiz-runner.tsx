@@ -1,11 +1,18 @@
 "use client";
 
 // QuizRunner (card S3-01 §4.B; screens 7g / 7u / 7n, 28c; perapian S3-02
-// §1) — the "berjalan" state. Pure presentation + the three client-side
-// concerns the card names: the server-clock timer (offset-corrected, ONE
-// 2-minute announcement, zero → flush ≤ 5 s → collect → refresh), the
-// answer save queue (see answer-save-queue.ts), and the ragu-ragu flag
+// §1; A9c-1) — the "berjalan" state. Pure presentation + the three
+// client-side concerns the card names: the server-clock timer, the answer
+// save queue (see answer-save-queue.ts), and the ragu-ragu flag
 // (client-only state by design — it disappears on reload; noted in the PR).
+//
+// Timer (A9c-1): the SERVER is the only judge of "time is up". The display
+// runs on the DTO's serverNow advanced by the MONOTONIC performance.now(),
+// so moving the device wall clock never shortens it. Client zero → flush
+// ≤ 5 s → router.refresh() (never a submit) → the GET decides: past the
+// tolerance → `kedaluwarsa` (QuizExpiredSubmit collects); still running →
+// the fresh DTO re-bases the timer, or — when the DTO itself says
+// serverNow ≥ expiresAt — the runner collects on that server stamp.
 import {
   useCallback,
   useEffect,
@@ -29,7 +36,54 @@ import {
 
 const TWO_MINUTES_MS = 120_000;
 const TWO_MINUTE_ANNOUNCEMENT = "Sisa waktu 2 menit.";
+// Same sentence as QuizExpiredSubmit's collecting line.
 const EXPIRED_STATUS = "Waktu habis — mengumpulkan jawaban…";
+const CHECKING_STATUS = "Memeriksa sisa waktu ke server…";
+const CHECKING_OFFLINE = "Belum tersambung ke server. Periksa koneksi internet Anda.";
+/** Re-ask the server this often while "memeriksa" gets no fresh DTO. */
+const CHECK_RETRY_MS = 10_000;
+/** Refresh attempts without a fresh DTO before the offline line shows. */
+const CHECK_OFFLINE_AFTER = 3;
+/** Resync (visibility / wall-clock jump) at most once per this window. */
+const RESYNC_MIN_GAP_MS = 10_000;
+/** Wall clock vs monotonic clock drift per tick that counts as a jump. */
+const CLOCK_JUMP_MS = 2_000;
+
+/** The reachability probe's budget before a refresh. */
+const PROBE_TIMEOUT_MS = 4_000;
+/** "memeriksa" skips a refresh for unsaved answers at most this often in
+ *  a row — then refreshes anyway (an online refresh is soft: the runner
+ *  does not remount, the queue survives). */
+const MAX_PENDING_SKIPS = 2;
+
+type TimerState = "jalan" | "memeriksa" | "habis";
+
+/**
+ * The network gate before EVERY router.refresh() (A9c-1). Next turns an
+ * RSC fetch that fails on the network into a full document navigation —
+ * offline, that is the browser's error page and the in-memory answer
+ * queue is gone. So: navigator.onLine false → skip without probing; the
+ * health probe failing (network, 4 s timeout, any non-2xx incl. 503) →
+ * skip; otherwise the refresh may go.
+ */
+async function serverReachable(): Promise<boolean> {
+  if (navigator.onLine === false) return false;
+  // AbortController + setTimeout instead of AbortSignal.timeout: the same
+  // 4 s budget, but on the page's timers (testable with fake timers).
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  try {
+    const response = await fetch("/api/health", {
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const COLLECT_FAILED_MESSAGE =
   "Jawaban belum terkumpulkan. Periksa koneksi lalu coba lagi.";
 
@@ -135,7 +189,17 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
   });
   const [flags, setFlags] = useState<Record<string, true>>({});
   const [announcement, setAnnouncement] = useState("");
-  const [expired, setExpired] = useState(false);
+  // The server/client pair from the DTO. A pair with no time left is the
+  // SERVER saying zero (still inside its tolerance window) — "habis" from
+  // the first frame, collected below.
+  const expiresAtMs = Date.parse(data.expiresAt);
+  const serverNowMs = Date.parse(data.serverNow);
+  const [timerState, setTimerState] = useState<TimerState>(() =>
+    expiresAtMs - serverNowMs <= 0 ? "habis" : "jalan",
+  );
+  const expired = timerState !== "jalan";
+  // Refresh attempts in the current "memeriksa" round (0 = none yet).
+  const [checkAttempts, setCheckAttempts] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitFailed, setSubmitFailed] = useState(false);
   // Bumps on every collect failure — keys the inline banner's remount
@@ -143,10 +207,9 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
   const [submitFailCount, setSubmitFailCount] = useState(0);
 
   // The timer starts from the DTO's server/client pair so server and
-  // client render the SAME first frame; the offset correction follows.
-  const expiresAtMs = Date.parse(data.expiresAt);
-  const [remainingMs, setRemainingMs] = useState(
-    () => expiresAtMs - Date.parse(data.serverNow),
+  // client render the SAME first frame; the monotonic re-basing follows.
+  const [remainingMs, setRemainingMs] = useState(() =>
+    Math.max(0, expiresAtMs - serverNowMs),
   );
   // Device wall clock mirror of the tick below (0 until the first tick,
   // which keeps the first server/client frame identical). The timer rides
@@ -206,36 +269,202 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
     initialAnswerSaveState,
   );
 
-  // ---- timer (server clock via a mount-time offset) ----------------------
-  const offsetRef = useRef(0);
+  // ---- timer (server clock + monotonic elapsed; A9c-1) --------------------
+  // The display base: the DTO's serverNow and the performance.now() at
+  // which that DTO landed. remaining = expiresAt − (server + Δmonotonic).
+  const baseRef = useRef<{ server: number; perf: number } | null>(null);
+  // Last tick's sample of both clocks — the wall-clock jump detector.
+  const lastSampleRef = useRef<{ date: number; perf: number } | null>(null);
+  // performance.now() of the last resync refresh (10 s gate).
+  const lastResyncRef = useRef<number | null>(null);
   const announcedRef = useRef(false);
+  // Guards the timer-zero path: set while "memeriksa"/"habis", cleared
+  // when a fresh DTO says the attempt still runs.
   const expiredRef = useRef(false);
+  // The server-zero collect POSTs at most once per attempt (the inline
+  // "Coba kumpulkan lagi" is the explicit retry).
+  const serverZeroCollectedRef = useRef(false);
+  // Focus bookkeeping for the "memeriksa" swap (see the focus effect).
+  const questionAreaRef = useRef<HTMLDivElement | null>(null);
+  const statusRef = useRef<HTMLParagraphElement | null>(null);
+  const focusToStatusRef = useRef(false);
+  const statusFocusedRef = useRef(false);
+  const timerStateRef = useRef<TimerState>(timerState);
+  useEffect(() => {
+    timerStateRef.current = timerState;
+  }, [timerState]);
+
+  /** Ask the server again (router.refresh) while the timer runs — at most
+   *  once per 10 s, never with unsaved answers (they get a send instead),
+   *  and only through the network gate. "memeriksa" has its own loop. */
+  const requestResync = useCallback(() => {
+    if (timerStateRef.current !== "jalan") return;
+    if (queue.getState().pending.length > 0) {
+      queue.retryNow();
+      return;
+    }
+    // A known-offline device does not spend the 10 s window, so the
+    // "online" event right after can resync.
+    if (navigator.onLine === false) return;
+    const now = performance.now();
+    if (
+      lastResyncRef.current !== null &&
+      now - lastResyncRef.current < RESYNC_MIN_GAP_MS
+    ) {
+      return;
+    }
+    lastResyncRef.current = now;
+    void (async () => {
+      if (!(await serverReachable())) return;
+      if (timerStateRef.current !== "jalan") return;
+      refresh();
+    })();
+  }, [queue, refresh]);
+
+  // One "memeriksa" attempt: counted first (skips count too — the offline
+  // line keys off the count), then the gate, then the pending guard.
+  const pendingSkipsRef = useRef(0);
+  const checkInFlightRef = useRef(false);
+  const checkWithServer = useCallback(async () => {
+    if (checkInFlightRef.current) return;
+    checkInFlightRef.current = true;
+    setCheckAttempts((count) => count + 1);
+    try {
+      if (!(await serverReachable())) return;
+      if (timerStateRef.current !== "memeriksa") return;
+      if (
+        queue.getState().pending.length > 0 &&
+        pendingSkipsRef.current < MAX_PENDING_SKIPS
+      ) {
+        pendingSkipsRef.current += 1;
+        queue.retryNow();
+        return;
+      }
+      pendingSkipsRef.current = 0;
+      refresh();
+    } finally {
+      checkInFlightRef.current = false;
+    }
+  }, [queue, refresh]);
 
   const handleTimeUp = useCallback(async () => {
-    setExpired(true);
-    // Pending answers get ≤ 5 s to land, then the attempt is collected
-    // with whatever the server received (card §4.B timer rules).
+    // Read focus BEFORE the question area's content is swapped out.
+    const active = document.activeElement;
+    focusToStatusRef.current =
+      active !== null &&
+      active !== document.body &&
+      (questionAreaRef.current?.contains(active) ?? false);
+    // The ref is set NOW, not via the mirror effect: with nothing pending
+    // flush() resolves in a microtask, before React commits — the check
+    // below would still read "jalan" and never ask the server (found by
+    // the browser run; act() in Vitest commits first and hid it).
+    timerStateRef.current = "memeriksa";
+    setTimerState("memeriksa");
+    // Pending answers get ≤ 5 s to land (card §4.B timer rules), then the
+    // SERVER is asked — the client never collects on its own clock.
     await queue.flush(5_000);
-    await collectAndRefresh();
-  }, [collectAndRefresh, queue]);
+    // A DTO landed during the flush (a resync) and already decided.
+    if (timerStateRef.current !== "memeriksa") return;
+    pendingSkipsRef.current = 0;
+    await checkWithServer();
+  }, [queue, checkWithServer]);
+
+  // Every DTO (mount and each refresh that keeps the attempt running —
+  // the runner is keyed by attemptId, so it does NOT remount) re-bases
+  // the timer and decides from the SERVER pair alone. The state half is
+  // adjusted during render (React's "prop changed" pattern); the ref and
+  // side-effect half runs in the effect below.
+  const [dtoServerNowMs, setDtoServerNowMs] = useState(serverNowMs);
+  if (dtoServerNowMs !== serverNowMs) {
+    setDtoServerNowMs(serverNowMs);
+    const serverRemaining = expiresAtMs - serverNowMs;
+    setRemainingMs(Math.max(0, serverRemaining));
+    setCheckAttempts(0);
+    setTimerState(serverRemaining <= 0 ? "habis" : "jalan");
+  }
+  useEffect(() => {
+    // Once per DTO (the deps' callbacks are stable, but a re-run for the
+    // same DTO must never re-base onto its now-stale serverNow).
+    if (baseRef.current?.server === serverNowMs) return;
+    baseRef.current = { server: serverNowMs, perf: performance.now() };
+    lastSampleRef.current = { date: Date.now(), perf: performance.now() };
+    if (expiresAtMs - serverNowMs > 0) {
+      // Still running: re-arm the zero path (the timer resumes).
+      expiredRef.current = false;
+      return;
+    }
+    // Server-confirmed zero (inside the tolerance window), also on mount:
+    // collect on the server's own stamp, once per attempt.
+    expiredRef.current = true;
+    if (serverZeroCollectedRef.current) return;
+    serverZeroCollectedRef.current = true;
+    void (async () => {
+      await queue.flush(5_000);
+      await collectAndRefresh();
+    })();
+  }, [serverNowMs, expiresAtMs, queue, collectAndRefresh]);
 
   useEffect(() => {
-    offsetRef.current = Date.parse(data.serverNow) - Date.now();
     const id = setInterval(() => {
-      // One tick drives both clock domains: the server-offset timer
+      // One tick drives both clock domains: the server-based timer
       // display and the device-domain 28c stage-2 check (render stays
-      // pure — no Date.now() during render).
+      // pure — no clock reads during render).
       const device = Date.now();
-      const now = device + offsetRef.current;
+      const perf = performance.now();
+      const last = lastSampleRef.current;
+      lastSampleRef.current = { date: device, perf };
+      // The wall clock moved differently from the monotonic clock (clock
+      // set by hand, device sleep): ask the server again.
+      if (
+        last !== null &&
+        Math.abs(device - last.date - (perf - last.perf)) > CLOCK_JUMP_MS
+      ) {
+        requestResync();
+      }
       setDeviceNowMs(device);
+      const base = baseRef.current;
+      if (base === null) return;
+      const now = base.server + (perf - base.perf);
       setRemainingMs(Math.max(0, expiresAtMs - now));
     }, 1000);
     return () => clearInterval(id);
-  }, [data.serverNow, expiresAtMs]);
+  }, [expiresAtMs, requestResync]);
+
+  // Back to a visible tab → the server re-bases the timer.
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") requestResync();
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [requestResync]);
+
+  // Back online: "jalan" resyncs (10 s window), "memeriksa" asks now.
+  useEffect(() => {
+    function onOnline() {
+      if (timerStateRef.current === "jalan") requestResync();
+      else if (timerStateRef.current === "memeriksa") void checkWithServer();
+    }
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [requestResync, checkWithServer]);
+
+  // "memeriksa" without a fresh DTO (offline, slow): ask again 10 s after
+  // the last attempt; after the third attempt the offline line shows.
+  useEffect(() => {
+    if (timerState !== "memeriksa" || checkAttempts === 0) return;
+    const id = setTimeout(() => {
+      void checkWithServer();
+    }, CHECK_RETRY_MS);
+    return () => clearTimeout(id);
+  }, [timerState, checkAttempts, checkWithServer]);
 
   useEffect(() => {
     if (remainingMs <= 0) {
-      if (!expiredRef.current) {
+      // Only a RUNNING timer can start the zero path — independent of the
+      // DTO effect's declaration order (owner review).
+      if (!expiredRef.current && timerStateRef.current === "jalan") {
         expiredRef.current = true;
         void handleTimeUp();
       }
@@ -280,6 +509,27 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
     }
     headingRef.current?.focus();
   }, [index, phase]);
+
+  // A9c-1 focus: entering "memeriksa" swaps the question area's content
+  // for the status line, so focus that was inside it would fall to
+  // <body> — it follows to the status paragraph (read in handleTimeUp,
+  // before the swap); back to "jalan" while the status still holds focus
+  // → the heading. Focus elsewhere (header, nav, none) is left alone.
+  const prevTimerStateRef = useRef<TimerState>(timerState);
+  useEffect(() => {
+    const previous = prevTimerStateRef.current;
+    prevTimerStateRef.current = timerState;
+    if (previous === "jalan" && timerState === "memeriksa") {
+      if (!focusToStatusRef.current) return;
+      focusToStatusRef.current = false;
+      statusRef.current?.focus();
+      statusFocusedRef.current = true;
+    } else if (previous === "memeriksa" && timerState === "jalan") {
+      if (!statusFocusedRef.current) return;
+      statusFocusedRef.current = false;
+      headingRef.current?.focus();
+    }
+  }, [timerState]);
 
   // A failed collect moves focus INTO the inline banner (keyboard users
   // must learn the submit did not land). preventScroll + a manual
@@ -470,15 +720,36 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
             phase === "soal" && "grid gap-8 lg:grid-cols-[minmax(0,1fr)_288px]",
           )}
         >
-          <div className="min-w-0">
+          <div ref={questionAreaRef} className="min-w-0">
             {expired ? (
               <>
-                <p
-                  role="status"
-                  className="py-10 text-center font-mono text-sm font-medium text-text-muted"
-                >
-                  {EXPIRED_STATUS}
-                </p>
+                {/* "memeriksa" (client zero, the server is asked) and
+                    "habis" (the server said zero) share ONE status node,
+                    so the focus moved in here survives the switch. */}
+                <div className="py-10 text-center">
+                  <p
+                    ref={statusRef}
+                    tabIndex={-1}
+                    role="status"
+                    onBlur={(event) => {
+                      // Only a move to ANOTHER element counts; removal on
+                      // resume (relatedTarget null) keeps the hand-off.
+                      if (event.relatedTarget !== null) {
+                        statusFocusedRef.current = false;
+                      }
+                    }}
+                    // A programmatic focus target, not a control: no ring.
+                    className="font-mono text-sm font-medium text-text-muted outline-none"
+                  >
+                    {timerState === "habis" ? EXPIRED_STATUS : CHECKING_STATUS}
+                  </p>
+                  <p aria-live="polite" className="mt-2 text-sm text-text-muted">
+                    {timerState === "memeriksa" &&
+                    checkAttempts >= CHECK_OFFLINE_AFTER
+                      ? CHECKING_OFFLINE
+                      : ""}
+                  </p>
+                </div>
                 {/* Collect failed at timer-zero: inline retry, not the
                     old top banner (S3-02 §1). The flush already ran, so
                     the retry goes straight to collectAndRefresh. */}

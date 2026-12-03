@@ -6,7 +6,10 @@
 // API matrix (404/409 walls, idempotent submit, anti-IDOR), the 28c
 // save-failure stages under page.clock (with the sticky-banner check),
 // the width sweep with touch targets, and the S3-02 tests 11–13
-// (collect-fail retry, expired-beacon retry, NEVER policy).
+// (collect-fail retry, expired-beacon retry, NEVER policy), and A9c-1
+// tests 14–15 (device clock +1 h mid-attempt → no collect, server time
+// kept; client zero before the server → Memeriksa → refresh → resume) and
+// 16a–c (the network gate: no document navigation while offline).
 //
 // Root spec → chromium project only; widths via page.setViewportSize (same
 // as belajar-materi.spec.ts). Shared-database rule: only token-titled
@@ -903,4 +906,325 @@ test("13. kebijakan NEVER: hasil tanpa Benar/Salah/Kunci, kalimat NEVER, pill ne
   expect(await articles.getByText("Dijawab", { exact: true }).count()).toBe(9);
   expect(await articles.getByText("Tidak dijawab", { exact: true }).count()).toBe(1);
   await maybeScreenshot(page, "quiz-hasil-tertutup-360", test.info().project.name);
+});
+
+/** "mm:ss" → seconds. */
+function clockSeconds(text: string | null): number {
+  const match = /^(\d{2}):(\d{2})$/.exec(text ?? "");
+  expect(match, `format timer: ${text}`).toBeTruthy();
+  return Number(match![1]) * 60 + Number(match![2]);
+}
+
+test("14. jam perangkat maju 1 jam di tengah quiz: tidak terkumpul, sisa waktu tetap, jawab & kumpulkan jalan (A9c-1)", async ({
+  page,
+}) => {
+  await page.clock.install(); // before any page script: the app runs on it
+  const made = await quizCourseOnPage(page, "bq14");
+  const submits: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/submit")) {
+      submits.push(request.url());
+    }
+  });
+
+  await page.goto(lessonUrl(made.courseSlug, made.lessons[0]!.slug));
+  await startQuizViaUi(page);
+  await answerAndNext(page, /Opsi satu/, 2);
+
+  const timer = page.getByRole("timer");
+  const before = clockSeconds(await timer.textContent());
+
+  // The resync is a router.refresh(): an RSC GET of the quiz page.
+  const resync = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      response.request().headers()["rsc"] === "1" &&
+      new URL(response.url()).pathname ===
+        quizUrlOf(made.courseSlug, made.lessons[0]!.slug),
+  );
+  // A page-side recorder: the end state alone is not enough — the server
+  // resync would heal a timer that briefly read the jumped wall clock, so
+  // it records whether 00:00 / "Memeriksa" / "Waktu habis" EVER appeared.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __a9c1Seen: string[] }).__a9c1Seen = seen;
+    const check = () => {
+      const text = document.body.textContent ?? "";
+      if (document.querySelector('[role="timer"]')?.textContent === "00:00") {
+        seen.push("00:00");
+      }
+      if (text.includes("Memeriksa sisa waktu")) seen.push("memeriksa");
+      if (text.includes("Waktu habis")) seen.push("waktu habis");
+    };
+    new MutationObserver(check).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  const clocksBefore = await page.evaluate(() => ({
+    date: Date.now(),
+    perf: performance.now(),
+  }));
+  await page.clock.setSystemTime(clocksBefore.date + 3_600_000);
+  // Premise: the wall clock jumped an hour, the monotonic clock did not.
+  const clocksAfter = await page.evaluate(() => ({
+    date: Date.now(),
+    perf: performance.now(),
+  }));
+  expect(clocksAfter.date - clocksBefore.date).toBeGreaterThanOrEqual(3_600_000);
+  expect(clocksAfter.perf - clocksBefore.perf).toBeLessThan(5_000);
+
+  expect((await resync).status()).toBe(200);
+  // A few ticks on the re-based timer: still the running quiz.
+  await page.waitForTimeout(3_000);
+  await expect(page.getByText("Soal 2 dari 10 · Satu kesempatan")).toBeVisible();
+  await expect(page.getByText("Memeriksa sisa waktu")).toHaveCount(0);
+  await expect(page.getByText(/Waktu habis/)).toHaveCount(0);
+  const afterJump = clockSeconds(await timer.textContent());
+  expect(before - afterJump).toBeGreaterThanOrEqual(0);
+  expect(before - afterJump).toBeLessThanOrEqual(10);
+  expect(submits, "tidak ada POST submit setelah jam dimajukan").toHaveLength(0);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __a9c1Seen: string[] }).__a9c1Seen,
+    ),
+    "timer tidak pernah 00:00, tanpa Memeriksa/Waktu habis",
+  ).toEqual([]);
+
+  // Reload with the device still an hour ahead: the server's numbers win.
+  await page.reload();
+  await expect(page.getByText("Soal 2 dari 10 · Satu kesempatan")).toBeVisible();
+  const afterReload = clockSeconds(await timer.textContent());
+  expect(before - afterReload).toBeGreaterThanOrEqual(0);
+  expect(before - afterReload).toBeLessThanOrEqual(15);
+  expect(submits).toHaveLength(0);
+
+  // Answering and collecting still work.
+  await answerAndNext(page, /Opsi satu/, 3);
+  await page.getByRole("button", { name: "Soal 10, belum dijawab" }).first().click();
+  await page.getByRole("button", { name: "Lihat ringkasan" }).click();
+  const submitted = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" && response.url().endsWith("/submit"),
+  );
+  await page.getByRole("button", { name: "Kumpulkan sekarang" }).click();
+  expect((await submitted).status()).toBe(200);
+  await expect(page.getByText("Belum lulus")).toBeVisible();
+  await expect(page.getByText("20", { exact: true })).toBeVisible();
+  expect(submits).toHaveLength(1);
+
+  const rows = await withE2eDb(
+    (sql) => sql`
+        select qa.status::text as status from quiz_attempts qa
+        join users u on u.id = qa.user_id
+        where u.email = ${made.member.email}
+      `,
+  );
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.status).toBe("SUBMITTED");
+});
+
+test("15. timer klien habis lebih dulu dari server: Memeriksa → refresh (bukan submit) → quiz lanjut dengan sisa server (A9c-1)", async ({
+  page,
+}) => {
+  await page.clock.install(); // before any page script: the app runs on it
+  const made = await quizCourseOnPage(page, "bq15");
+  const lesson1 = made.lessons[0]!;
+  const submits: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/submit")) {
+      submits.push(request.url());
+    }
+  });
+
+  await page.goto(lessonUrl(made.courseSlug, lesson1.slug));
+  await startQuizViaUi(page);
+  await answerAndNext(page, /Opsi satu/, 2);
+
+  // Records whether "Memeriksa" / "Waktu habis" ever showed (premise:
+  // the client really reached zero).
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __a9c1Seen: string[] }).__a9c1Seen = seen;
+    new MutationObserver(() => {
+      const text = document.body.textContent ?? "";
+      if (text.includes("Memeriksa sisa waktu")) seen.push("memeriksa");
+      if (text.includes("Waktu habis")) seen.push("waktu habis");
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  const refreshed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      response.request().headers()["rsc"] === "1" &&
+      new URL(response.url()).pathname === quizUrlOf(made.courseSlug, lesson1.slug),
+  );
+  // Both page clocks run 10 minutes ahead in one jump (a device that
+  // counted fast); the server's attempt is barely a few seconds old.
+  await page.clock.fastForward(10 * 60_000 + 1_000);
+
+  expect((await refreshed).status()).toBe(200);
+  await expect(page.getByText("Soal 2 dari 10 · Satu kesempatan")).toBeVisible();
+  await expect(page.getByText("Memeriksa sisa waktu")).toHaveCount(0);
+  expect(clockSeconds(await page.getByRole("timer").textContent())).toBeGreaterThan(9 * 60);
+  const seen = await page.evaluate(
+    () => (window as unknown as { __a9c1Seen: string[] }).__a9c1Seen,
+  );
+  expect(seen, "premis: klien sempat menyentuh nol").toContain("memeriksa");
+  expect(seen).not.toContain("waktu habis");
+  expect(submits, "nol di klien tidak mengumpulkan").toHaveLength(0);
+
+  const rows = await withE2eDb(
+    (sql) => sql`
+        select qa.status::text as status from quiz_attempts qa
+        join users u on u.id = qa.user_id
+        where u.email = ${made.member.email}
+      `,
+  );
+  expect(rows[0]?.status).toBe("IN_PROGRESS");
+});
+
+// ---- A9c-1 network gate (test 16): Next turns a FAILED RSC refresh into a
+// full document navigation — offline that is the browser's error page and
+// the in-memory answer queue is gone. Every refresh goes through the gate.
+
+/** Plants a marker on the current document; the returned check counts
+ *  DOCUMENT loads since (a full navigation wipes `window`). framenavigated
+ *  is not used: a successful soft refresh's history.replaceState fires it
+ *  too, without any reload. */
+async function documentReloadsSince(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    (window as unknown as { __a9c1Doc?: boolean }).__a9c1Doc = true;
+  });
+  return async () =>
+    (await page.evaluate(
+      () => (window as unknown as { __a9c1Doc?: boolean }).__a9c1Doc === true,
+    ))
+      ? 0
+      : 1;
+}
+
+test("16a. server tak terjangkau (RSC + /api/health gagal, onLine true) + lompatan jam: tanpa navigasi, soal tetap (A9c-1)", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const made = await quizCourseOnPage(page, "bq16a");
+  const lesson1 = made.lessons[0]!;
+  const quizPath = quizUrlOf(made.courseSlug, lesson1.slug);
+  await page.goto(lessonUrl(made.courseSlug, lesson1.slug));
+  await startQuizViaUi(page);
+  await answerAndNext(page, /Opsi satu/, 2);
+  const before = clockSeconds(await page.getByRole("timer").textContent());
+
+  let probes = 0;
+  let rscRefreshes = 0;
+  await page.route("**/api/health", (route) => {
+    probes += 1;
+    return route.abort();
+  });
+  await page.route(`**${quizPath}*`, (route) => {
+    if (route.request().headers()["rsc"] === "1") {
+      rscRefreshes += 1;
+      return route.abort();
+    }
+    return route.continue();
+  });
+  const navigations = await documentReloadsSince(page);
+
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setSystemTime(now + 3_600_000);
+  await page.waitForTimeout(3_000);
+
+  expect(rscRefreshes, "tanpa refresh saat probe gagal").toBe(0);
+  expect(await navigations(), "tanpa navigasi dokumen").toBe(0);
+  expect(probes, "premis: probe terkirim").toBeGreaterThan(0);
+  await expect(page.getByText("Soal 2 dari 10 · Satu kesempatan")).toBeVisible();
+  const after = clockSeconds(await page.getByRole("timer").textContent());
+  expect(before - after).toBeGreaterThanOrEqual(0);
+  expect(before - after).toBeLessThanOrEqual(10);
+});
+
+test("16b. offline + 1 jawaban tertunda + lompatan jam: tanpa navigasi, indikator tetap → online → tersimpan (A9c-1)", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const made = await quizCourseOnPage(page, "bq16b");
+  await page.goto(lessonUrl(made.courseSlug, made.lessons[0]!.slug));
+  await startQuizViaUi(page);
+  const navigations = await documentReloadsSince(page);
+
+  await page.context().setOffline(true);
+  await page.getByRole("radio", { name: /Opsi satu/ }).locator("..").click();
+  await expect(page.getByText("belum terkirim")).toBeVisible();
+
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setSystemTime(now + 3_600_000);
+  await page.waitForTimeout(3_000);
+  expect(await navigations(), "tanpa navigasi dokumen").toBe(0);
+  await expect(page.getByText("belum terkirim")).toBeVisible();
+  await expect(page.getByText("Soal 1 dari 10 · Satu kesempatan")).toBeVisible();
+
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      response.url().includes("/api/quiz/attempts/"),
+  );
+  await page.context().setOffline(false);
+  expect((await saved).status()).toBe(200);
+  await expect(page.getByText("tersimpan otomatis")).toBeVisible();
+  expect(await navigations()).toBe(0);
+});
+
+test("16c. nol saat offline: Memeriksa → “Belum tersambung…” setelah 3 percobaan, tanpa navigasi → online → quiz lanjut (A9c-1)", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const made = await quizCourseOnPage(page, "bq16c");
+  const submits: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/submit")) {
+      submits.push(request.url());
+    }
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(lessonUrl(made.courseSlug, made.lessons[0]!.slug));
+  await startQuizViaUi(page);
+  const navigations = await documentReloadsSince(page);
+
+  await page.context().setOffline(true);
+  // The device counted 10 minutes ahead while offline: client zero.
+  await page.clock.fastForward(10 * 60_000 + 1_000);
+  await expect(page.getByText("Memeriksa sisa waktu ke server…")).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveText("00:00");
+  await maybeScreenshot(page, "quiz-memeriksa-360", test.info().project.name);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await maybeScreenshot(page, "quiz-memeriksa-1280", test.info().project.name);
+
+  const offlineLine = page.getByText(
+    "Belum tersambung ke server. Periksa koneksi internet Anda.",
+  );
+  await expect(offlineLine).toHaveCount(0);
+  // Two more 10 s retries → the third attempt shows the line.
+  for (let step = 0; step < 2; step += 1) {
+    await page.waitForTimeout(300);
+    await page.clock.fastForward(10_000);
+  }
+  await expect(offlineLine).toBeVisible();
+  await maybeScreenshot(page, "quiz-memeriksa-offline-1280", test.info().project.name);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await maybeScreenshot(page, "quiz-memeriksa-offline-360", test.info().project.name);
+  expect(await navigations(), "tanpa navigasi dokumen saat offline").toBe(0);
+
+  // Back online: the "online" event asks right away; the server still
+  // runs the attempt → the quiz resumes on the server's numbers.
+  await page.context().setOffline(false);
+  await expect(page.getByText("Soal 1 dari 10 · Satu kesempatan")).toBeVisible();
+  await expect(page.getByText("Memeriksa sisa waktu")).toHaveCount(0);
+  expect(clockSeconds(await page.getByRole("timer").textContent())).toBeGreaterThan(9 * 60);
+  expect(await navigations()).toBe(0);
+  expect(submits).toHaveLength(0);
 });
