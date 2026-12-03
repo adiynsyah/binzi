@@ -8,7 +8,8 @@
 // the width sweep with touch targets, and the S3-02 tests 11–13
 // (collect-fail retry, expired-beacon retry, NEVER policy), and A9c-1
 // tests 14–15 (device clock +1 h mid-attempt → no collect, server time
-// kept; client zero before the server → Memeriksa → refresh → resume).
+// kept; client zero before the server → Memeriksa → refresh → resume) and
+// 16a–c (the network gate: no document navigation while offline).
 //
 // Root spec → chromium project only; widths via page.setViewportSize (same
 // as belajar-materi.spec.ts). Shared-database rule: only token-titled
@@ -1085,4 +1086,145 @@ test("15. timer klien habis lebih dulu dari server: Memeriksa → refresh (bukan
       `,
   );
   expect(rows[0]?.status).toBe("IN_PROGRESS");
+});
+
+// ---- A9c-1 network gate (test 16): Next turns a FAILED RSC refresh into a
+// full document navigation — offline that is the browser's error page and
+// the in-memory answer queue is gone. Every refresh goes through the gate.
+
+/** Plants a marker on the current document; the returned check counts
+ *  DOCUMENT loads since (a full navigation wipes `window`). framenavigated
+ *  is not used: a successful soft refresh's history.replaceState fires it
+ *  too, without any reload. */
+async function documentReloadsSince(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    (window as unknown as { __a9c1Doc?: boolean }).__a9c1Doc = true;
+  });
+  return async () =>
+    (await page.evaluate(
+      () => (window as unknown as { __a9c1Doc?: boolean }).__a9c1Doc === true,
+    ))
+      ? 0
+      : 1;
+}
+
+test("16a. server tak terjangkau (RSC + /api/health gagal, onLine true) + lompatan jam: tanpa navigasi, soal tetap (A9c-1)", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const made = await quizCourseOnPage(page, "bq16a");
+  const lesson1 = made.lessons[0]!;
+  const quizPath = quizUrlOf(made.courseSlug, lesson1.slug);
+  await page.goto(lessonUrl(made.courseSlug, lesson1.slug));
+  await startQuizViaUi(page);
+  await answerAndNext(page, /Opsi satu/, 2);
+  const before = clockSeconds(await page.getByRole("timer").textContent());
+
+  let probes = 0;
+  let rscRefreshes = 0;
+  await page.route("**/api/health", (route) => {
+    probes += 1;
+    return route.abort();
+  });
+  await page.route(`**${quizPath}*`, (route) => {
+    if (route.request().headers()["rsc"] === "1") {
+      rscRefreshes += 1;
+      return route.abort();
+    }
+    return route.continue();
+  });
+  const navigations = await documentReloadsSince(page);
+
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setSystemTime(now + 3_600_000);
+  await expect.poll(() => probes, { message: "probe terkirim" }).toBeGreaterThan(0);
+  await page.waitForTimeout(2_000);
+
+  expect(rscRefreshes, "tanpa refresh saat probe gagal").toBe(0);
+  expect(await navigations(), "tanpa navigasi dokumen").toBe(0);
+  await expect(page.getByText("Soal 2 dari 10 · Satu kesempatan")).toBeVisible();
+  const after = clockSeconds(await page.getByRole("timer").textContent());
+  expect(before - after).toBeGreaterThanOrEqual(0);
+  expect(before - after).toBeLessThanOrEqual(10);
+});
+
+test("16b. offline + 1 jawaban tertunda + lompatan jam: tanpa navigasi, indikator tetap → online → tersimpan (A9c-1)", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const made = await quizCourseOnPage(page, "bq16b");
+  await page.goto(lessonUrl(made.courseSlug, made.lessons[0]!.slug));
+  await startQuizViaUi(page);
+  const navigations = await documentReloadsSince(page);
+
+  await page.context().setOffline(true);
+  await page.getByRole("radio", { name: /Opsi satu/ }).locator("..").click();
+  await expect(page.getByText("belum terkirim")).toBeVisible();
+
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setSystemTime(now + 3_600_000);
+  await page.waitForTimeout(3_000);
+  expect(await navigations(), "tanpa navigasi dokumen").toBe(0);
+  await expect(page.getByText("belum terkirim")).toBeVisible();
+  await expect(page.getByText("Soal 1 dari 10 · Satu kesempatan")).toBeVisible();
+
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      response.url().includes("/api/quiz/attempts/"),
+  );
+  await page.context().setOffline(false);
+  expect((await saved).status()).toBe(200);
+  await expect(page.getByText("tersimpan otomatis")).toBeVisible();
+  expect(await navigations()).toBe(0);
+});
+
+test("16c. nol saat offline: Memeriksa → “Belum tersambung…” setelah 3 percobaan, tanpa navigasi → online → quiz lanjut (A9c-1)", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const made = await quizCourseOnPage(page, "bq16c");
+  const submits: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/submit")) {
+      submits.push(request.url());
+    }
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(lessonUrl(made.courseSlug, made.lessons[0]!.slug));
+  await startQuizViaUi(page);
+  const navigations = await documentReloadsSince(page);
+
+  await page.context().setOffline(true);
+  // The device counted 10 minutes ahead while offline: client zero.
+  await page.clock.fastForward(10 * 60_000 + 1_000);
+  await expect(page.getByText("Memeriksa sisa waktu ke server…")).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveText("00:00");
+  await maybeScreenshot(page, "quiz-memeriksa-360", test.info().project.name);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await maybeScreenshot(page, "quiz-memeriksa-1280", test.info().project.name);
+
+  const offlineLine = page.getByText(
+    "Belum tersambung ke server. Periksa koneksi internet Anda.",
+  );
+  await expect(offlineLine).toHaveCount(0);
+  // Two more 10 s retries → the third attempt shows the line.
+  for (let step = 0; step < 2; step += 1) {
+    await page.waitForTimeout(300);
+    await page.clock.fastForward(10_000);
+  }
+  await expect(offlineLine).toBeVisible();
+  await maybeScreenshot(page, "quiz-memeriksa-offline-1280", test.info().project.name);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await maybeScreenshot(page, "quiz-memeriksa-offline-360", test.info().project.name);
+  expect(await navigations(), "tanpa navigasi dokumen saat offline").toBe(0);
+
+  // Back online: the "online" event asks right away; the server still
+  // runs the attempt → the quiz resumes on the server's numbers.
+  await page.context().setOffline(false);
+  await expect(page.getByText("Soal 1 dari 10 · Satu kesempatan")).toBeVisible();
+  await expect(page.getByText("Memeriksa sisa waktu")).toHaveCount(0);
+  expect(clockSeconds(await page.getByRole("timer").textContent())).toBeGreaterThan(9 * 60);
+  expect(await navigations()).toBe(0);
+  expect(submits).toHaveLength(0);
 });
