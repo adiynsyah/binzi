@@ -250,6 +250,11 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
   // The server-zero collect POSTs at most once per attempt (the inline
   // "Coba kumpulkan lagi" is the explicit retry).
   const serverZeroCollectedRef = useRef(false);
+  // Focus bookkeeping for the "memeriksa" swap (see the focus effect).
+  const questionAreaRef = useRef<HTMLDivElement | null>(null);
+  const statusRef = useRef<HTMLParagraphElement | null>(null);
+  const focusToStatusRef = useRef(false);
+  const statusFocusedRef = useRef(false);
   const timerStateRef = useRef<TimerState>(timerState);
   useEffect(() => {
     timerStateRef.current = timerState;
@@ -271,6 +276,17 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
   }, [refresh]);
 
   const handleTimeUp = useCallback(async () => {
+    // Read focus BEFORE the question area's content is swapped out.
+    const active = document.activeElement;
+    focusToStatusRef.current =
+      active !== null &&
+      active !== document.body &&
+      (questionAreaRef.current?.contains(active) ?? false);
+    // The ref is set NOW, not via the mirror effect: with nothing pending
+    // flush() resolves in a microtask, before React commits — the check
+    // below would still read "jalan" and never ask the server (found by
+    // the browser run; act() in Vitest commits first and hid it).
+    timerStateRef.current = "memeriksa";
     setTimerState("memeriksa");
     // Pending answers get ≤ 5 s to land (card §4.B timer rules), then the
     // SERVER is asked — the client never collects on its own clock.
@@ -412,24 +428,22 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
   }, [index, phase]);
 
   // A9c-1 focus: entering "memeriksa" swaps the question area's content
-  // for the status line, so focus that was inside it falls to <body> —
-  // it follows to the status paragraph; back to "jalan" → the heading.
-  // Focus elsewhere (header, nav) is left alone.
-  const questionAreaRef = useRef<HTMLDivElement | null>(null);
-  const statusRef = useRef<HTMLParagraphElement | null>(null);
+  // for the status line, so focus that was inside it would fall to
+  // <body> — it follows to the status paragraph (read in handleTimeUp,
+  // before the swap); back to "jalan" while the status still holds focus
+  // → the heading. Focus elsewhere (header, nav, none) is left alone.
   const prevTimerStateRef = useRef<TimerState>(timerState);
   useEffect(() => {
     const previous = prevTimerStateRef.current;
     prevTimerStateRef.current = timerState;
-    const active = document.activeElement;
-    const focusWasInArea =
-      active === null ||
-      active === document.body ||
-      (questionAreaRef.current?.contains(active) ?? false);
-    if (!focusWasInArea) return;
     if (previous === "jalan" && timerState === "memeriksa") {
+      if (!focusToStatusRef.current) return;
+      focusToStatusRef.current = false;
       statusRef.current?.focus();
+      statusFocusedRef.current = true;
     } else if (previous === "memeriksa" && timerState === "jalan") {
+      if (!statusFocusedRef.current) return;
+      statusFocusedRef.current = false;
       headingRef.current?.focus();
     }
   }, [timerState]);
@@ -634,7 +648,15 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
                     ref={statusRef}
                     tabIndex={-1}
                     role="status"
-                    className="font-mono text-sm font-medium text-text-muted"
+                    onBlur={(event) => {
+                      // Only a move to ANOTHER element counts; removal on
+                      // resume (relatedTarget null) keeps the hand-off.
+                      if (event.relatedTarget !== null) {
+                        statusFocusedRef.current = false;
+                      }
+                    }}
+                    // A programmatic focus target, not a control: no ring.
+                    className="font-mono text-sm font-medium text-text-muted outline-none"
                   >
                     {timerState === "habis" ? EXPIRED_STATUS : CHECKING_STATUS}
                   </p>

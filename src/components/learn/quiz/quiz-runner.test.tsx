@@ -730,6 +730,17 @@ describe("QuizRunner", () => {
     );
   });
 
+  it("(j) nothing focused (body) → “memeriksa” does not grab focus", async () => {
+    render(<QuizRunner data={runningDto()} />);
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000);
+    });
+    expect(screen.getByRole("status").textContent).toBe(CHECKING_STATUS);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("(j) focus OUTSIDE the question area stays put on “memeriksa”", async () => {
     const outside = document.createElement("button");
     outside.textContent = "Di luar";
