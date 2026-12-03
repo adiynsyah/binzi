@@ -7,7 +7,8 @@
 // save-failure stages under page.clock (with the sticky-banner check),
 // the width sweep with touch targets, and the S3-02 tests 11–13
 // (collect-fail retry, expired-beacon retry, NEVER policy), and A9c-1
-// test 14 (device clock +1 h mid-attempt → no collect, server time kept).
+// tests 14–15 (device clock +1 h mid-attempt → no collect, server time
+// kept; client zero before the server → Memeriksa → refresh → resume).
 //
 // Root spec → chromium project only; widths via page.setViewportSize (same
 // as belajar-materi.spec.ts). Shared-database rule: only token-titled
@@ -1021,4 +1022,67 @@ test("14. jam perangkat maju 1 jam di tengah quiz: tidak terkumpul, sisa waktu t
   );
   expect(rows).toHaveLength(1);
   expect(rows[0]?.status).toBe("SUBMITTED");
+});
+
+test("15. timer klien habis lebih dulu dari server: Memeriksa → refresh (bukan submit) → quiz lanjut dengan sisa server (A9c-1)", async ({
+  page,
+}) => {
+  await page.clock.install(); // before any page script: the app runs on it
+  const made = await quizCourseOnPage(page, "bq15");
+  const lesson1 = made.lessons[0]!;
+  const submits: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/submit")) {
+      submits.push(request.url());
+    }
+  });
+
+  await page.goto(lessonUrl(made.courseSlug, lesson1.slug));
+  await startQuizViaUi(page);
+  await answerAndNext(page, /Opsi satu/, 2);
+
+  // Records whether "Memeriksa" / "Waktu habis" ever showed (premise:
+  // the client really reached zero).
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __a9c1Seen: string[] }).__a9c1Seen = seen;
+    new MutationObserver(() => {
+      const text = document.body.textContent ?? "";
+      if (text.includes("Memeriksa sisa waktu")) seen.push("memeriksa");
+      if (text.includes("Waktu habis")) seen.push("waktu habis");
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  const refreshed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      response.request().headers()["rsc"] === "1" &&
+      new URL(response.url()).pathname === quizUrlOf(made.courseSlug, lesson1.slug),
+  );
+  // Both page clocks run 10 minutes ahead in one jump (a device that
+  // counted fast); the server's attempt is barely a few seconds old.
+  await page.clock.fastForward(10 * 60_000 + 1_000);
+
+  expect((await refreshed).status()).toBe(200);
+  await expect(page.getByText("Soal 2 dari 10 · Satu kesempatan")).toBeVisible();
+  await expect(page.getByText("Memeriksa sisa waktu")).toHaveCount(0);
+  expect(clockSeconds(await page.getByRole("timer").textContent())).toBeGreaterThan(9 * 60);
+  const seen = await page.evaluate(
+    () => (window as unknown as { __a9c1Seen: string[] }).__a9c1Seen,
+  );
+  expect(seen, "premis: klien sempat menyentuh nol").toContain("memeriksa");
+  expect(seen).not.toContain("waktu habis");
+  expect(submits, "nol di klien tidak mengumpulkan").toHaveLength(0);
+
+  const rows = await withE2eDb(
+    (sql) => sql`
+        select qa.status::text as status from quiz_attempts qa
+        join users u on u.id = qa.user_id
+        where u.email = ${made.member.email}
+      `,
+  );
+  expect(rows[0]?.status).toBe("IN_PROGRESS");
 });
