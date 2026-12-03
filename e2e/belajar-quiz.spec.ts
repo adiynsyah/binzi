@@ -1137,11 +1137,11 @@ test("16a. server tak terjangkau (RSC + /api/health gagal, onLine true) + lompat
 
   const now = await page.evaluate(() => Date.now());
   await page.clock.setSystemTime(now + 3_600_000);
-  await expect.poll(() => probes, { message: "probe terkirim" }).toBeGreaterThan(0);
-  await page.waitForTimeout(2_000);
+  await page.waitForTimeout(3_000);
 
   expect(rscRefreshes, "tanpa refresh saat probe gagal").toBe(0);
   expect(await navigations(), "tanpa navigasi dokumen").toBe(0);
+  expect(probes, "premis: probe terkirim").toBeGreaterThan(0);
   await expect(page.getByText("Soal 2 dari 10 · Satu kesempatan")).toBeVisible();
   const after = clockSeconds(await page.getByRole("timer").textContent());
   expect(before - after).toBeGreaterThanOrEqual(0);
