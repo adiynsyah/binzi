@@ -120,6 +120,37 @@ const CHECKING_STATUS = "Memeriksa sisa waktu ke server…";
 const CHECKING_OFFLINE =
   "Belum tersambung ke server. Periksa koneksi internet Anda.";
 
+const HEALTH_URL = "/api/health";
+
+function okHealth(): Response {
+  return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+}
+
+/** Every health probe the runner made so far. */
+function healthCalls() {
+  return fetchMock.mock.calls.filter(([url]) => String(url) === HEALTH_URL);
+}
+
+function answerCalls() {
+  return fetchMock.mock.calls.filter(([url]) =>
+    String(url).includes("/answers/"),
+  );
+}
+
+function setOnline(value: boolean) {
+  Object.defineProperty(navigator, "onLine", {
+    configurable: true,
+    get: () => value,
+  });
+}
+
+/** Lets the async network gate (probe → refresh) settle. */
+async function settle() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
 /** Every POST …/submit the runner made so far. */
 function submitCalls() {
   return fetchMock.mock.calls.filter(([url]) =>
@@ -148,6 +179,7 @@ function setVisibility(value: DocumentVisibilityState) {
 function offlineAnswersMock(submit: () => Response | Promise<Response>) {
   fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
     if (String(input).includes("/answers/")) throw new TypeError("Failed to fetch");
+    if (String(input) === HEALTH_URL) return okHealth();
     return submit();
   });
 }
@@ -164,12 +196,15 @@ beforeEach(() => {
     const url = String(input);
     if (url.includes(`/attempts/${ATTEMPT_ID}/answers/`)) return okSave();
     if (url.endsWith("/submit")) return okSubmit();
+    if (url === HEALTH_URL) return okHealth();
     return new Response("{}", { status: 404 });
   });
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  // Back to jsdom's own getters.
+  delete (navigator as { onLine?: unknown }).onLine;
 });
 
 describe("formatRemainingClock", () => {
@@ -683,28 +718,200 @@ describe("QuizRunner", () => {
     try {
       setVisibility("hidden");
       document.dispatchEvent(new Event("visibilitychange"));
+      await settle();
       expect(refreshMock).not.toHaveBeenCalled();
 
       setVisibility("visible");
       document.dispatchEvent(new Event("visibilitychange"));
+      await settle();
+      // Through the gate: one probe, then the refresh.
+      expect(healthCalls()).toHaveLength(1);
       expect(refreshMock).toHaveBeenCalledTimes(1);
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5_000);
       });
       document.dispatchEvent(new Event("visibilitychange"));
+      await settle();
       expect(refreshMock).toHaveBeenCalledTimes(1);
+      expect(healthCalls()).toHaveLength(1);
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5_000);
       });
       document.dispatchEvent(new Event("visibilitychange"));
+      await settle();
       expect(refreshMock).toHaveBeenCalledTimes(2);
       expect(submitCalls()).toHaveLength(0);
     } finally {
       // Back to jsdom's own getter.
       delete (document as { visibilityState?: unknown }).visibilityState;
     }
+  });
+
+  // ---- A9c-1 network gate: a failed RSC refresh becomes a full page load
+
+  it("(k) navigator.onLine false → no probe, no refresh (jump and zero); the attempts still count", async () => {
+    render(<QuizRunner data={runningDto()} />);
+    setOnline(false);
+
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(healthCalls()).toHaveLength(0);
+    expect(refreshMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+    });
+    expect(screen.getByRole("status").textContent).toBe(CHECKING_STATUS);
+    // One act() per retry window: renders scheduled from a timer callback
+    // are flushed when the act scope ends.
+    for (let step = 0; step < 2; step += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+    }
+    expect(screen.getByText(CHECKING_OFFLINE)).toBeTruthy();
+    expect(healthCalls()).toHaveLength(0);
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(submitCalls()).toHaveLength(0);
+  });
+
+  it.each([
+    ["network error", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["503", () => Promise.resolve(new Response("{}", { status: 503 }))],
+    [
+      "4 s timeout",
+      (init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+        }),
+    ],
+  ] as const)(
+    "(l) probe fails (%s) → no refresh, attempts count, offline line after the 3rd",
+    async (_label, probe) => {
+      fetchMock.mockImplementation(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url === HEALTH_URL) return probe(init);
+          if (url.includes("/answers/")) return okSave();
+          return okSubmit();
+        },
+      );
+      render(<QuizRunner data={runningDto()} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5 * 60_000 + 5_000);
+      });
+      expect(healthCalls()).toHaveLength(1);
+      expect(refreshMock).not.toHaveBeenCalled();
+      expect(screen.queryByText(CHECKING_OFFLINE)).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(healthCalls()).toHaveLength(2);
+      expect(screen.queryByText(CHECKING_OFFLINE)).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(healthCalls()).toHaveLength(3);
+      expect(screen.getByText(CHECKING_OFFLINE)).toBeTruthy();
+      expect(refreshMock).not.toHaveBeenCalled();
+      expect(submitCalls()).toHaveLength(0);
+    },
+  );
+
+  it("(m) probe ok → the refresh follows the probe", async () => {
+    render(<QuizRunner data={runningDto()} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000);
+    });
+    expect(healthCalls()).toHaveLength(1);
+    expect(healthCalls()[0]![1]).toMatchObject({ cache: "no-store" });
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    const probeOrder = fetchMock.mock.invocationCallOrder[
+      fetchMock.mock.calls.findIndex(([url]) => String(url) === HEALTH_URL)
+    ]!;
+    expect(probeOrder).toBeLessThan(refreshMock.mock.invocationCallOrder[0]!);
+  });
+
+  it("(n) “jalan” with an unsaved answer → resync sends the answer again instead of refreshing", async () => {
+    offlineAnswersMock(() => okSubmit());
+    render(<QuizRunner data={runningDto()} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Opsi A" }));
+    await settle();
+    expect(screen.getByText("belum terkirim")).toBeTruthy();
+    const sendsBefore = answerCalls().length;
+
+    try {
+      setVisibility("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await settle();
+    } finally {
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    }
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(healthCalls()).toHaveLength(0);
+    expect(answerCalls().length).toBeGreaterThan(sendsBefore);
+  });
+
+  it("(o) “memeriksa” with an unsaved answer → skips the refresh at most 2× in a row, then refreshes anyway (never stuck)", async () => {
+    offlineAnswersMock(() => okSubmit());
+    render(<QuizRunner data={runningDto()} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Opsi A" }));
+    await settle();
+
+    // Zero → flush runs out its 5 s → attempt 1: probe ok, pending → skip.
+    // (Under act() the zero render lands a few ticks late while the answer
+    // retries are pending — the windows leave room for that.)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000 + 10_000);
+    });
+    expect(screen.getByRole("status").textContent).toBe(CHECKING_STATUS);
+    expect(healthCalls()).toHaveLength(1);
+    expect(refreshMock).not.toHaveBeenCalled();
+
+    // Attempt 2: skip again.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(healthCalls()).toHaveLength(2);
+    expect(refreshMock).not.toHaveBeenCalled();
+
+    // Attempt 3: the limit is spent → refresh with the answer still pending.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(healthCalls()).toHaveLength(3);
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    expect(submitCalls()).toHaveLength(0);
+  });
+
+  it("(p) the window “online” event: “jalan” resyncs; “memeriksa” asks right away", async () => {
+    render(<QuizRunner data={runningDto()} />);
+    window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+
+    // Offline at zero: attempts are skipped without a probe.
+    setOnline(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000);
+    });
+    expect(screen.getByRole("status").textContent).toBe(CHECKING_STATUS);
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+
+    // Back online: no waiting for the 10 s retry.
+    setOnline(true);
+    window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(refreshMock).toHaveBeenCalledTimes(2);
+    expect(submitCalls()).toHaveLength(0);
   });
 
   it("(j) focus: inside the question area → the status line on “memeriksa”; back to the heading on resume", async () => {

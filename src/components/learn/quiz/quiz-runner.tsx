@@ -49,7 +49,41 @@ const RESYNC_MIN_GAP_MS = 10_000;
 /** Wall clock vs monotonic clock drift per tick that counts as a jump. */
 const CLOCK_JUMP_MS = 2_000;
 
+/** The reachability probe's budget before a refresh. */
+const PROBE_TIMEOUT_MS = 4_000;
+/** "memeriksa" skips a refresh for unsaved answers at most this often in
+ *  a row — then refreshes anyway (an online refresh is soft: the runner
+ *  does not remount, the queue survives). */
+const MAX_PENDING_SKIPS = 2;
+
 type TimerState = "jalan" | "memeriksa" | "habis";
+
+/**
+ * The network gate before EVERY router.refresh() (A9c-1). Next turns an
+ * RSC fetch that fails on the network into a full document navigation —
+ * offline, that is the browser's error page and the in-memory answer
+ * queue is gone. So: navigator.onLine false → skip without probing; the
+ * health probe failing (network, 4 s timeout, any non-2xx incl. 503) →
+ * skip; otherwise the refresh may go.
+ */
+async function serverReachable(): Promise<boolean> {
+  if (navigator.onLine === false) return false;
+  // AbortController + setTimeout instead of AbortSignal.timeout: the same
+  // 4 s budget, but on the page's timers (testable with fake timers).
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  try {
+    const response = await fetch("/api/health", {
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const COLLECT_FAILED_MESSAGE =
   "Jawaban belum terkumpulkan. Periksa koneksi lalu coba lagi.";
 
@@ -260,10 +294,18 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
     timerStateRef.current = timerState;
   }, [timerState]);
 
-  /** Ask the server again (router.refresh), at most once per 10 s, and
-   *  only while the timer runs — "memeriksa" has its own retry loop. */
+  /** Ask the server again (router.refresh) while the timer runs — at most
+   *  once per 10 s, never with unsaved answers (they get a send instead),
+   *  and only through the network gate. "memeriksa" has its own loop. */
   const requestResync = useCallback(() => {
     if (timerStateRef.current !== "jalan") return;
+    if (queue.getState().pending.length > 0) {
+      queue.retryNow();
+      return;
+    }
+    // A known-offline device does not spend the 10 s window, so the
+    // "online" event right after can resync.
+    if (navigator.onLine === false) return;
     const now = performance.now();
     if (
       lastResyncRef.current !== null &&
@@ -272,8 +314,38 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
       return;
     }
     lastResyncRef.current = now;
-    refresh();
-  }, [refresh]);
+    void (async () => {
+      if (!(await serverReachable())) return;
+      if (timerStateRef.current !== "jalan") return;
+      refresh();
+    })();
+  }, [queue, refresh]);
+
+  // One "memeriksa" attempt: counted first (skips count too — the offline
+  // line keys off the count), then the gate, then the pending guard.
+  const pendingSkipsRef = useRef(0);
+  const checkInFlightRef = useRef(false);
+  const checkWithServer = useCallback(async () => {
+    if (checkInFlightRef.current) return;
+    checkInFlightRef.current = true;
+    setCheckAttempts((count) => count + 1);
+    try {
+      if (!(await serverReachable())) return;
+      if (timerStateRef.current !== "memeriksa") return;
+      if (
+        queue.getState().pending.length > 0 &&
+        pendingSkipsRef.current < MAX_PENDING_SKIPS
+      ) {
+        pendingSkipsRef.current += 1;
+        queue.retryNow();
+        return;
+      }
+      pendingSkipsRef.current = 0;
+      refresh();
+    } finally {
+      checkInFlightRef.current = false;
+    }
+  }, [queue, refresh]);
 
   const handleTimeUp = useCallback(async () => {
     // Read focus BEFORE the question area's content is swapped out.
@@ -293,9 +365,9 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
     await queue.flush(5_000);
     // A DTO landed during the flush (a resync) and already decided.
     if (timerStateRef.current !== "memeriksa") return;
-    setCheckAttempts(1);
-    refresh();
-  }, [queue, refresh]);
+    pendingSkipsRef.current = 0;
+    await checkWithServer();
+  }, [queue, checkWithServer]);
 
   // Every DTO (mount and each refresh that keeps the attempt running —
   // the runner is keyed by attemptId, so it does NOT remount) re-bases
@@ -368,20 +440,31 @@ export function QuizRunner({ data }: { data: QuizRunningDTO }) {
       document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [requestResync]);
 
-  // "memeriksa" without a fresh DTO (offline, slow): ask again every 10 s;
-  // after the third attempt the offline line shows.
+  // Back online: "jalan" resyncs (10 s window), "memeriksa" asks now.
+  useEffect(() => {
+    function onOnline() {
+      if (timerStateRef.current === "jalan") requestResync();
+      else if (timerStateRef.current === "memeriksa") void checkWithServer();
+    }
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [requestResync, checkWithServer]);
+
+  // "memeriksa" without a fresh DTO (offline, slow): ask again 10 s after
+  // the last attempt; after the third attempt the offline line shows.
   useEffect(() => {
     if (timerState !== "memeriksa" || checkAttempts === 0) return;
     const id = setTimeout(() => {
-      setCheckAttempts((count) => count + 1);
-      refresh();
+      void checkWithServer();
     }, CHECK_RETRY_MS);
     return () => clearTimeout(id);
-  }, [timerState, checkAttempts, refresh]);
+  }, [timerState, checkAttempts, checkWithServer]);
 
   useEffect(() => {
     if (remainingMs <= 0) {
-      if (!expiredRef.current) {
+      // Only a RUNNING timer can start the zero path — independent of the
+      // DTO effect's declaration order (owner review).
+      if (!expiredRef.current && timerStateRef.current === "jalan") {
         expiredRef.current = true;
         void handleTimeUp();
       }
