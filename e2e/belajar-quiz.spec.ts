@@ -1228,3 +1228,95 @@ test("16c. nol saat offline: Memeriksa → “Belum tersambung…” setelah 3 p
   expect(await navigations()).toBe(0);
   expect(submits).toHaveLength(0);
 });
+
+// ----------------------------------------------- A9c-2: status di halaman progres
+
+/** The attempt's remaining seconds by the DATABASE clock. */
+async function serverRemainingSeconds(attemptId: string): Promise<number> {
+  const rows = await withE2eDb(
+    (sql) => sql`
+      select extract(epoch from (expires_at - now())) as remaining
+      from quiz_attempts where id = ${attemptId}
+    `,
+  );
+  return Number(rows[0]!.remaining);
+}
+
+test("17. progres kursus saat quiz berjalan: 'Quiz sedang berjalan' + tautan ke quiz → runner dengan sisa waktu yang sama; lewat batas → 'Waktu habis' → hasil (A9c-2)", async ({
+  page,
+}) => {
+  const made = await quizCourseOnPage(page, "bq17");
+  const lesson1 = made.lessons[0]!;
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(lessonUrl(made.courseSlug, lesson1.slug));
+  await startQuizViaUi(page);
+  const attemptRows = await withE2eDb(
+    (sql) => sql`
+      select qa.id as id from quiz_attempts qa
+      join users u on u.id = qa.user_id
+      where u.email = ${made.member.email} and qa.quiz_id = ${made.lessonQuizId}
+    `,
+  );
+  const attemptId = attemptRows[0]!.id as string;
+
+  // Leave the runner, open the course progress page.
+  await page.goto(`/belajar/${made.courseSlug}`);
+  const row = page.getByRole("listitem").filter({
+    has: page.getByRole("link", { name: /^1 · / }),
+  });
+  await expect(
+    row.getByText("Quiz sedang berjalan · waktu terus dihitung"),
+  ).toBeVisible();
+  await expect(page.getByText(/Quiz belum dikerjakan/i)).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Kerjakan quiz" }),
+  ).toHaveCount(0);
+  await maybeScreenshot(page, "progres-quiz-berjalan-360", test.info().project.name);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await maybeScreenshot(page, "progres-quiz-berjalan-1280", test.info().project.name);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const resume = row.getByRole("link", { name: /Lanjutkan quiz/ });
+  await expect(resume).toHaveAttribute(
+    "href",
+    quizUrlOf(made.courseSlug, lesson1.slug),
+  );
+
+  // Click → the runner, with the SERVER's remaining time (not a restart).
+  await resume.click();
+  await expect(page.getByText(/Soal \d+ dari 10/)).toBeVisible();
+  const shown = clockSeconds(await page.getByRole("timer").textContent());
+  const server = await serverRemainingSeconds(attemptId);
+  expect(Math.abs(shown - server)).toBeLessThanOrEqual(6);
+
+  // Past the server's expires_at: the row says so and still links to the quiz.
+  await withE2eDb(
+    (sql) => sql`
+      update quiz_attempts set expires_at = now() - interval '1 minute'
+      where id = ${attemptId}
+    `,
+  );
+  await page.goto(`/belajar/${made.courseSlug}`);
+  await expect(
+    row.getByText("Waktu habis · buka untuk melihat hasil"),
+  ).toBeVisible();
+  await expect(row.getByText(/waktu terus dihitung/)).toHaveCount(0);
+  await maybeScreenshot(page, "progres-waktu-habis-360", test.info().project.name);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await maybeScreenshot(page, "progres-waktu-habis-1280", test.info().project.name);
+  const submitted = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" && response.url().endsWith("/submit"),
+  );
+  await row.getByRole("link", { name: "Lihat hasil" }).click();
+  expect((await submitted).status()).toBe(200);
+  await expect(
+    page.getByText(
+      "Waktu habis — jawaban yang sudah tersimpan dikumpulkan otomatis.",
+    ),
+  ).toBeVisible();
+
+  // Collected: the row is a finished quiz now, no longer "berjalan".
+  await page.goto(`/belajar/${made.courseSlug}`);
+  await expect(page.getByText(/Quiz sedang berjalan/)).toHaveCount(0);
+  await expect(page.getByText(/Waktu habis · buka/)).toHaveCount(0);
+});

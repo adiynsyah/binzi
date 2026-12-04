@@ -502,6 +502,32 @@ export type FinalAttemptResultRow = {
   attemptNumber: number;
 };
 
+/** One live (IN_PROGRESS) Final attempt: the quiz and its authoritative expiry. */
+export type RunningFinalAttemptRow = { quizId: string; expiresAt: Date };
+
+/**
+ * The actor's live Final attempts for the given quizzes in ONE query (card
+ * A9c-2, Nilai Saya): `user_id = actor` and `reset_at IS NULL` in the WHERE
+ * (anti-IDOR + QZ-19), status IN_PROGRESS only — the counterpart of
+ * selectFinalAttemptResults, which deliberately leaves a running attempt out.
+ */
+export async function selectRunningFinalAttempts(
+  actorId: string,
+  quizIds: string[],
+): Promise<RunningFinalAttemptRow[]> {
+  return db
+    .select({ quizId: quizAttempts.quizId, expiresAt: quizAttempts.expiresAt })
+    .from(quizAttempts)
+    .where(
+      and(
+        eq(quizAttempts.userId, actorId),
+        inArray(quizAttempts.quizId, quizIds),
+        sql`${quizAttempts.resetAt} is null`,
+        eq(quizAttempts.status, "IN_PROGRESS"),
+      ),
+    );
+}
+
 /**
  * The actor's finished LIVE Final attempts for the given quizzes in ONE
  * query (card S5-03 §2): `user_id = actor` and `reset_at IS NULL` in the

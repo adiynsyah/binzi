@@ -105,6 +105,7 @@ function statusRow(
     quizAttempted: null,
     videoStatus: "NONE",
     videoWatchedPercent: null,
+    quizRunning: false,
     ...overrides,
   };
 }
@@ -197,5 +198,83 @@ describe("courseLessonStatus", () => {
         true,
       ),
     ).toBe("selesai");
+  });
+});
+
+// ------------------------------------- A9c-2 courseLessonStatus (quizRunning)
+
+describe("courseLessonStatus — running attempt (A9c-2)", () => {
+  const OPEN_READY_LOW = {
+    status: "IN_PROGRESS" as const,
+    videoStatus: "READY" as const,
+    videoWatchedPercent: "40.00",
+  };
+
+  function status(
+    overrides: Partial<CourseLessonStatusRow>,
+    options: { sequentialLocked?: boolean } = {},
+  ) {
+    const target = statusRow(overrides);
+    if (options.sequentialLocked) {
+      // Position 2 behind an unattempted position 1.
+      return courseLessonStatus(2, target, [statusRow(), target], true);
+    }
+    return courseLessonStatus(1, target, [target], false);
+  }
+
+  it("running + opened + eligible → quiz-berjalan (not quiz-belum)", () => {
+    expect(
+      status({ status: "IN_PROGRESS", quizRunning: true }),
+    ).toBe("quiz-berjalan");
+  });
+
+  it("running beats the video gate: video under 90 % still → quiz-berjalan", () => {
+    expect(status({ ...OPEN_READY_LOW, quizRunning: true })).toBe(
+      "quiz-berjalan",
+    );
+  });
+
+  it("running with no lesson_progress row (quiz-first) → quiz-berjalan", () => {
+    expect(status({ quizRunning: true })).toBe("quiz-berjalan");
+  });
+
+  it("not running keeps the S5-04 answers (quiz-belum / sedang-dipelajari)", () => {
+    expect(status({ status: "IN_PROGRESS" })).toBe("quiz-belum");
+    expect(status(OPEN_READY_LOW)).toBe("sedang-dipelajari");
+  });
+
+  it("locked beats running (the quiz page sends a locked lesson back)", () => {
+    expect(
+      status({ status: "IN_PROGRESS", quizRunning: true }, {
+        sequentialLocked: true,
+      }),
+    ).toBe("terkunci");
+  });
+
+  it("attempted (even with a running flag — impossible data) → sedang-dipelajari", () => {
+    expect(
+      status({ status: "IN_PROGRESS", quizAttempted: true, quizRunning: true }),
+    ).toBe("sedang-dipelajari");
+  });
+
+  it("COMPLETED beats running", () => {
+    expect(
+      status({ status: "COMPLETED", quizAttempted: true, quizRunning: true }),
+    ).toBe("selesai");
+  });
+
+  it("after an admin reset (quiz_attempted false, status IN_PROGRESS) + a NEW running attempt → quiz-berjalan", () => {
+    // revertLessonQuizRow leaves quiz_attempted = false, status IN_PROGRESS.
+    expect(
+      status({
+        status: "IN_PROGRESS",
+        quizAttempted: false,
+        quizRunning: true,
+      }),
+    ).toBe("quiz-berjalan");
+    // ...and without the new attempt it is quiz-belum again.
+    expect(
+      status({ status: "IN_PROGRESS", quizAttempted: false }),
+    ).toBe("quiz-belum");
   });
 });

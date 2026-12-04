@@ -11,7 +11,7 @@
 // backgrounds (the contrast table in the card's Catatan tinjauan).
 
 import Link from "next/link";
-import { Check, Lock } from "lucide-react";
+import { ArrowRight, Check, Lock } from "lucide-react";
 
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -34,6 +34,10 @@ export type CourseProgressProps = {
  *  kept local so my-grades.tsx stays untouched. */
 const EYEBROW_CLASS =
   "font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-text-subtle";
+
+/** A running attempt's status lines (card A9c-2) — lessons and Final share them. */
+const RUNNING_LINE = "Quiz sedang berjalan · waktu terus dihitung";
+const RUNNING_TIME_UP_LINE = "Waktu habis · buka untuk melihat hasil";
 
 /** The 8c status cell: icon (decorative) + the status line as real text. */
 function LessonStatus({
@@ -58,6 +62,15 @@ function LessonStatus({
     return (
       <p className="font-mono text-xs font-medium uppercase tracking-wide text-warning-tint-text">
         {lesson.hasVideo ? "Video selesai · " : ""}Quiz belum dikerjakan
+      </p>
+    );
+  }
+  if (lesson.status === "quiz-berjalan") {
+    return (
+      <p className="font-mono text-xs font-medium uppercase tracking-wide text-warning-tint-text">
+        {lesson.runningQuiz?.timeUp
+          ? RUNNING_TIME_UP_LINE
+          : RUNNING_LINE}
       </p>
     );
   }
@@ -93,7 +106,7 @@ function LessonIcon({ lesson }: { lesson: CourseProgressLessonDTO }) {
       </span>
     );
   }
-  if (lesson.status === "quiz-belum") {
+  if (lesson.status === "quiz-belum" || lesson.status === "quiz-berjalan") {
     return (
       <span
         aria-hidden="true"
@@ -129,7 +142,7 @@ function LockedCircle() {
 }
 
 const rowTone = (lesson: CourseProgressLessonDTO) =>
-  lesson.status === "quiz-belum"
+  lesson.status === "quiz-belum" || lesson.status === "quiz-berjalan"
     ? "border-warning-tint-line bg-warning-tint"
     : lesson.status === "sedang-dipelajari"
       ? "border-border bg-primary-tint"
@@ -210,6 +223,22 @@ function LessonRow({
             Kerjakan quiz
           </Link>
         ) : null}
+        {lesson.status === "quiz-berjalan" && lesson.runningQuiz ? (
+          // A9c-2: straight to the QUIZ page (GET → runner, or kedaluwarsa →
+          // collected) — same variant and icon as the lesson page's
+          // "Lanjutkan quiz".
+          <Link
+            href={lesson.runningQuiz.href}
+            aria-describedby={titleId}
+            className={cn(
+              buttonVariants(),
+              "w-full gap-2 text-sm sm:w-auto",
+            )}
+          >
+            {lesson.runningQuiz.timeUp ? "Lihat hasil" : "Lanjutkan quiz"}
+            <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+          </Link>
+        ) : null}
         {lesson.status === "sedang-dipelajari" ? (
           <Link
             href={lesson.href!}
@@ -243,7 +272,7 @@ function FinalRow({
     <div
       className={cn(
         "flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 rounded-card border px-4 py-3",
-        final.status === "terbuka"
+        final.status === "terbuka" || final.status === "berjalan"
           ? "border-border bg-surface"
           : "border-border bg-surface-2",
       )}
@@ -269,6 +298,10 @@ function FinalRow({
         <p className="font-mono text-xs font-medium uppercase tracking-wide text-text-muted">
           {final.status === "terkunci"
             ? `Terbuka setelah ${lessonCount} materi selesai · ${final.durationMinutes} menit · bobot ${weights.finalPercent}%`
+            : final.status === "berjalan"
+              ? final.timeUp
+                ? RUNNING_TIME_UP_LINE
+                : "Final Quiz sedang berjalan · waktu terus dihitung"
             : final.status === "terbuka"
               ? `Terbuka · ${final.durationMinutes} menit · bobot ${weights.finalPercent}%`
               : "Sudah dikerjakan"}
@@ -288,6 +321,18 @@ function FinalRow({
             )}
           >
             Kerjakan Final Quiz
+          </Link>
+        ) : null}
+        {final.status === "berjalan" ? (
+          <Link
+            href={final.href}
+            className={cn(
+              buttonVariants(),
+              "w-full gap-2 text-sm sm:w-auto",
+            )}
+          >
+            {final.timeUp ? "Lihat hasil Final Quiz" : "Lanjutkan Final Quiz"}
+            <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
         ) : null}
         {final.status === "selesai" ? (

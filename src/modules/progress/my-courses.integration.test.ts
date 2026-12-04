@@ -728,6 +728,147 @@ describe("getCourseProgressPage — statuses, video, ringkasan, final", () => {
   });
 });
 
+// --- card A9c-2: running attempts on the progress page --------------------
+
+describe("getCourseProgressPage — quiz berjalan (A9c-2)", () => {
+  const EXPIRES = new Date("2099-01-01T00:00:00.000Z");
+
+  async function quizIdOf(lessonId: string): Promise<string> {
+    const [row] = await db
+      .select({ quizId: lessons.quizId })
+      .from(lessons)
+      .where(eq(lessons.id, lessonId));
+    return row!.quizId!;
+  }
+
+  async function startAttempt(
+    userId: string,
+    enrollmentId: string,
+    quizId: string,
+    values: Partial<typeof schema.quizAttempts.$inferInsert> = {},
+  ) {
+    await db.insert(schema.quizAttempts).values({
+      quizId,
+      userId,
+      enrollmentId,
+      attemptNumber: 1,
+      questionOrder: [],
+      startedAt: new Date("2098-12-31T23:50:00.000Z"),
+      expiresAt: EXPIRES,
+      ...values,
+    });
+  }
+
+  async function setup(label: string) {
+    const member = await newMember(label);
+    const made = await makeCourse(`${label}-kursu`, {
+      lessonTitles: ["Materi satu", "Materi dua"],
+      isSequential: false,
+    });
+    await enrollInCourse(member, made.course.id);
+    const enrollment = (await enrollmentOf(member.id, made.course.id))!;
+    for (const lesson of made.lessons) {
+      await setLessonProgress(member.id, lesson.id, enrollment.id, {
+        status: "IN_PROGRESS",
+      });
+    }
+    return { member, made, enrollment };
+  }
+
+  async function pageOf(member: SessionUser, slug: string) {
+    const page = await getCourseProgressPage(member, slug);
+    if (page.state !== "progres") throw new Error("expected progres");
+    return page;
+  }
+
+  it("a live lesson attempt reads quiz-berjalan with the quiz href; the other lesson stays quiz-belum", async () => {
+    const { member, made, enrollment } = await setup("jalan");
+    await startAttempt(
+      member.id,
+      enrollment.id,
+      await quizIdOf(made.lessons[0]!.id),
+    );
+    const page = await pageOf(member, made.slug);
+    expect(page.lessons.map((lesson) => lesson.status)).toEqual([
+      "quiz-berjalan",
+      "quiz-belum",
+    ]);
+    expect(page.lessons[0]!.runningQuiz).toEqual({
+      href: `/belajar/${made.slug}/${page.lessons[0]!.href!.split("/").pop()}/quiz`,
+      timeUp: false,
+    });
+  });
+
+  it("an attempt whose expires_at is already past reads timeUp (server clock)", async () => {
+    const { member, made, enrollment } = await setup("habis");
+    await startAttempt(
+      member.id,
+      enrollment.id,
+      await quizIdOf(made.lessons[0]!.id),
+      {
+        startedAt: new Date("2020-01-01T00:00:00.000Z"),
+        expiresAt: new Date("2020-01-01T00:10:00.000Z"),
+      },
+    );
+    const page = await pageOf(member, made.slug);
+    expect(page.lessons[0]!.status).toBe("quiz-berjalan");
+    expect(page.lessons[0]!.runningQuiz!.timeUp).toBe(true);
+  });
+
+  it("only LIVE attempts count: reset, SUBMITTED, EXPIRED and another participant's never mark a lesson", async () => {
+    const { member, made, enrollment } = await setup("saring");
+    const other = await newMember("saring-b");
+    await enrollInCourse(other, made.course.id);
+    const otherEnrollment = (await enrollmentOf(other.id, made.course.id))!;
+    const quizA = await quizIdOf(made.lessons[0]!.id);
+    const quizB = await quizIdOf(made.lessons[1]!.id);
+
+    // Reset (QZ-19) on lesson 1 — still IN_PROGRESS here on purpose, so ONLY
+    // the reset_at filter keeps it out; EXPIRED on lesson 2; B's live
+    // attempt on lesson 1.
+    await startAttempt(member.id, enrollment.id, quizA, {
+      resetAt: new Date(),
+      resetBy: EDITOR.id,
+      resetReason: "uji",
+    });
+    await startAttempt(member.id, enrollment.id, quizB, { status: "EXPIRED" });
+    await startAttempt(other.id, otherEnrollment.id, quizA);
+    const page = await pageOf(member, made.slug);
+    expect(page.lessons.map((lesson) => lesson.status)).toEqual([
+      "quiz-belum",
+      "quiz-belum",
+    ]);
+    expect(page.lessons.map((lesson) => lesson.runningQuiz)).toEqual([
+      null,
+      null,
+    ]);
+
+    // Recovery flips the reset attempt to EXPIRED (frees one_active_attempt);
+    // a fresh live attempt after it (attemptNumber 2) → berjalan.
+    await db
+      .update(schema.quizAttempts)
+      .set({ status: "EXPIRED" })
+      .where(sql`${schema.quizAttempts.userId} = ${member.id} and ${schema.quizAttempts.quizId} = ${quizA}`);
+    await startAttempt(member.id, enrollment.id, quizA, { attemptNumber: 2 });
+    const again = await pageOf(member, made.slug);
+    expect(again.lessons[0]!.status).toBe("quiz-berjalan");
+  });
+
+  it("Final: a live Final attempt → berjalan, even with a lesson unfinished (outranks terkunci)", async () => {
+    const { member, made, enrollment } = await setup("final-jalan");
+    const before = await pageOf(member, made.slug);
+    expect(before.final!.status).toBe("terkunci");
+    await startAttempt(member.id, enrollment.id, made.course.finalQuiz!.id);
+    const page = await pageOf(member, made.slug);
+    expect(page.final).toMatchObject({ status: "berjalan", timeUp: false });
+    // The Final attempt never marks a lesson.
+    expect(page.lessons.map((lesson) => lesson.status)).toEqual([
+      "quiz-belum",
+      "quiz-belum",
+    ]);
+  });
+});
+
 // --- card S1-06: the cover through the real LEFT JOIN --------------------
 
 describe("cover on Kursus Saya and the dashboard (card S1-06)", () => {

@@ -502,3 +502,55 @@ test("3. lebar 360/1280: aturan dan hasil tanpa gulir samping (dokumen dan kartu
     );
   }
 });
+
+test("A9c-2. Final Quiz berjalan: progres kursus + Nilai Saya menyebut 'berjalan' dan menautkan ke Final; lewat batas → 'Waktu habis'", async ({
+  page,
+}) => {
+  const made = await finalCourseOnPage(page, "bfq-a9c2");
+  await completeBothLessonsViaApi(page, made);
+  const started = await startFinalViaApi(page, made.courseId);
+  expect(started.status(), await started.text()).toBe(201);
+  const attemptId = await attemptIdFromDb(made.member.email, made.finalQuizId);
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`/belajar/${made.courseSlug}`);
+  await expect(
+    page.getByText("Final Quiz sedang berjalan · waktu terus dihitung"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Kerjakan Final Quiz" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: /Lanjutkan Final Quiz/ }),
+  ).toHaveAttribute("href", finalUrl(made.courseSlug));
+
+  await page.goto("/belajar/nilai");
+  await expect(page.getByText("Final Quiz sedang berjalan.")).toBeVisible();
+  await expect(page.getByText("berjalan", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Kerjakan Final Quiz" }),
+  ).toHaveCount(0);
+  await maybeScreenshot(page, "nilai-final-berjalan-360", test.info().project.name);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await maybeScreenshot(page, "nilai-final-berjalan-1280", test.info().project.name);
+  await page.getByRole("link", { name: "Lanjutkan Final Quiz" }).click();
+  await expect(page).toHaveURL(finalUrl(made.courseSlug));
+  await expect(page.getByRole("timer")).toBeVisible();
+
+  await withE2eDb(
+    (sql) => sql`
+      update quiz_attempts set expires_at = now() - interval '1 minute'
+      where id = ${attemptId}
+    `,
+  );
+  await page.goto(`/belajar/${made.courseSlug}`);
+  await expect(
+    page.getByText("Waktu habis · buka untuk melihat hasil"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Lihat hasil Final Quiz/ }),
+  ).toHaveAttribute("href", finalUrl(made.courseSlug));
+  await page.goto("/belajar/nilai");
+  await expect(page.getByText("Waktu Final Quiz habis.")).toBeVisible();
+  await expect(page.getByText("waktu habis", { exact: true })).toBeVisible();
+});

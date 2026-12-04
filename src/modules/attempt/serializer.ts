@@ -614,6 +614,9 @@ export type GradeCourseDTO = {
     questionCount: number;
     reviewHref: string;
     result: GradeResultDTO | null;
+    /** Card A9c-2: a live Final attempt (only while there is no result);
+     *  `timeUp` = the SERVER clock reached expires_at. */
+    running: { timeUp: boolean } | null;
   } | null;
   nextStep: "materi" | "final" | null;
 };
@@ -714,6 +717,10 @@ export function toGradesPageDTO(input: {
   courses: readonly GradeCourseRow[];
   settings: ReadonlyMap<string, GradeQuizSettingsInput>;
   finalAttempts: ReadonlyMap<string, GradeFinalAttemptInput>;
+  /** quizId → expires_at of the actor's live Final attempt. */
+  runningFinals: ReadonlyMap<string, Date>;
+  /** SERVER clock from the service — this function stays pure. */
+  now: Date;
   weights: FinalScoreWeightsDTO;
 }): GradesPageDTO {
   const courses: GradeCourseDTO[] = [];
@@ -726,6 +733,10 @@ export function toGradesPageDTO(input: {
     const finalAttempt =
       course.finalQuizId !== null
         ? input.finalAttempts.get(course.finalQuizId)
+        : undefined;
+    const runningExpiry =
+      course.finalQuizId !== null
+        ? input.runningFinals.get(course.finalQuizId)
         : undefined;
     const final =
       finalSettings !== undefined &&
@@ -741,6 +752,10 @@ export function toGradesPageDTO(input: {
                     finalSettings,
                     course.finalQuizHref,
                   )
+                : null,
+            running:
+              finalAttempt === undefined && runningExpiry !== undefined
+                ? { timeUp: input.now.getTime() >= runningExpiry.getTime() }
                 : null,
           }
         : null;

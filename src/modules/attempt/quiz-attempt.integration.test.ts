@@ -2277,6 +2277,32 @@ describe("getGradesPage", () => {
     expect(dto.lessonAveragePercent).toBe(60);
   });
 
+  it("Final Quiz berjalan (A9c-2): running.timeUp false → true saat expires_at lewat; peserta lain tidak ikut", async () => {
+    const actor = await gradesMember("u-grades-run-1", "Grades Jalan Satu");
+    const other = await gradesMember("u-grades-run-2", "Grades Jalan Dua");
+    const made = await gradesCourse(actor, "gkr");
+    await completeLessonWithScore(actor.id, made.course.id, made.lessons[0]!.id, "70.00");
+    await completeLessonWithScore(actor.id, made.course.id, made.lessons[1]!.id, "60.00");
+    expect((await getGradesPage(actor)).courses[0]!.final!.running).toBeNull();
+
+    const { attemptId } = await startFinalQuiz(actor, { courseId: made.course.id });
+    let dto = (await getGradesPage(actor)).courses[0]!;
+    expect(dto.final!.result).toBeNull();
+    expect(dto.final!.running).toEqual({ timeUp: false });
+    expect(dto.nextStep).toBe("final");
+
+    await expireAttempt(attemptId);
+    dto = (await getGradesPage(actor)).courses[0]!;
+    expect(dto.final!.running).toEqual({ timeUp: true });
+
+    // Another participant's grades never see the actor's live attempt.
+    await enrollInCourse(other, made.course.id);
+    await completeLessonWithScore(other.id, made.course.id, made.lessons[0]!.id, "80.00");
+    expect(
+      (await getGradesPage(other)).courses[0]!.final!.running,
+    ).toBeNull();
+  });
+
   it("peserta lain: progres + Final di kursus yang sama dan pendaftaran di kursus lain → DTO aktor TIDAK berubah", async () => {
     const actor = await gradesMember("u-grades-5", "Grades Lima");
     const other = await gradesMember("u-grades-6", "Grades Enam");

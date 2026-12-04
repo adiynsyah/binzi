@@ -37,6 +37,7 @@ import {
   selectFinalAttemptResults,
   selectLessonIdByQuizId,
   selectNextAttemptNumber,
+  selectRunningFinalAttempts,
   selectOptionBelongsToQuestion,
   selectQuizGradeSettings,
   selectQuizLessonBySlugs,
@@ -730,12 +731,16 @@ export async function getGradesPage(actor: SessionUser): Promise<GradesPageDTO> 
     if (course.finalQuizId !== null) finalQuizIds.add(course.finalQuizId);
   }
   const settingsQuizIds = [...lessonQuizIds, ...finalQuizIds];
-  const [settingsRows, finalAttemptRows, weights] = await Promise.all([
+  const [settingsRows, finalAttemptRows, runningFinalRows, weights] =
+    await Promise.all([
     settingsQuizIds.length > 0
       ? selectQuizGradeSettings(settingsQuizIds)
       : Promise.resolve([]),
     finalQuizIds.size > 0
       ? selectFinalAttemptResults(actor.id, [...finalQuizIds])
+      : Promise.resolve([]),
+    finalQuizIds.size > 0
+      ? selectRunningFinalAttempts(actor.id, [...finalQuizIds])
       : Promise.resolve([]),
     getScoreWeights(),
   ]);
@@ -751,6 +756,10 @@ export async function getGradesPage(actor: SessionUser): Promise<GradesPageDTO> 
     courses,
     settings,
     finalAttempts,
+    runningFinals: new Map(
+      runningFinalRows.map((row) => [row.quizId, row.expiresAt]),
+    ),
+    now: new Date(), // the SERVER clock decides "waktu habis"
     weights,
   });
 }

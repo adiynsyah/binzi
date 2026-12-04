@@ -75,6 +75,7 @@ function courseDto(
         scorePercent: 80,
         reviewHref: "/belajar/gizi-seimbang/final-quiz",
       }),
+      running: null,
     },
     nextStep: null,
     ...overrides,
@@ -192,6 +193,7 @@ describe("MyGrades — terisi", () => {
               questionCount: 10,
               reviewHref: "/belajar/gizi-seimbang/final-quiz",
               result: null,
+              running: null,
             },
             nextStep: "materi",
             meta: { kind: "terakhir-diakses", at: "2026-11-18T09:00:00.000Z" },
@@ -283,6 +285,46 @@ describe("MyGrades — terisi", () => {
     expect(screen.getByText("Semua materi selesai.")).toBeDefined();
     const link = screen.getByRole("link", { name: "Kerjakan Final Quiz" });
     expect(link.getAttribute("href")).toBe("/belajar/gizi-seimbang/final-quiz");
+  });
+
+  it("Final Quiz berjalan / waktu habis: kolom, kalimat langkah, dan tautan (A9c-2)", () => {
+    const withRunning = (running: { timeUp: boolean }) =>
+      gradesPage([
+        courseDto("a", {
+          badge: "sedang-berjalan",
+          finalScorePercent: null,
+          nextStep: "final",
+          meta: { kind: "terakhir-diakses", at: "2026-11-18T09:00:00.000Z" },
+          final: {
+            questionCount: 10,
+            reviewHref: "/belajar/gizi-seimbang/final-quiz",
+            result: null,
+            running,
+          },
+        }),
+      ]);
+    const { rerender } = render(
+      <MyGrades data={withRunning({ timeUp: false })} />,
+    );
+    expect(screen.getByText("berjalan")).toBeDefined();
+    expect(screen.getByText("Final Quiz sedang berjalan.")).toBeDefined();
+    expect(
+      screen
+        .getByRole("link", { name: "Lanjutkan Final Quiz" })
+        .getAttribute("href"),
+    ).toBe("/belajar/gizi-seimbang/final-quiz");
+    expect(screen.queryByText("Semua materi selesai.")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Kerjakan Final Quiz" })).toBeNull();
+
+    rerender(<MyGrades data={withRunning({ timeUp: true })} />);
+    expect(screen.getByText("waktu habis")).toBeDefined();
+    expect(screen.getByText("Waktu Final Quiz habis.")).toBeDefined();
+    expect(
+      screen
+        .getByRole("link", { name: "Lihat hasil" })
+        .getAttribute("href"),
+    ).toBe("/belajar/gizi-seimbang/final-quiz");
+    expect(screen.queryByRole("link", { name: "Lanjutkan Final Quiz" })).toBeNull();
   });
 
   it("review links: accessible name follows reviewAccess; href from the DTO", () => {

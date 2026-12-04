@@ -822,12 +822,16 @@ describe("toGradesPageDTO", () => {
     overrides: {
       settings?: Map<string, GradeQuizSettingsInput>;
       finalAttempts?: Map<string, GradeFinalAttemptInput>;
+      runningFinals?: Map<string, Date>;
+      now?: Date;
     } = {},
   ) {
     return toGradesPageDTO({
       courses,
       settings: overrides.settings ?? defaultSettings(),
       finalAttempts: overrides.finalAttempts ?? defaultFinalAttempts(),
+      runningFinals: overrides.runningFinals ?? new Map(),
+      now: overrides.now ?? new Date("2026-11-20T00:00:00Z"),
       weights: { lessonPercent: 60, finalPercent: 40 },
     });
   }
@@ -905,6 +909,55 @@ describe("toGradesPageDTO", () => {
       gradeCourseRow({ finalScorePercent: "67.50" }),
     ]);
     expect(rounded.courses[0]!.finalScorePercent).toBe(68);
+  });
+
+  describe("Final Quiz berjalan (A9c-2)", () => {
+    const EXPIRES = new Date("2026-11-20T01:00:00.000Z");
+    const inProgressCourse = () =>
+      gradeCourseRow({
+        enrollmentStatus: "IN_PROGRESS",
+        finalScorePercent: null,
+        allLessonsCompleted: true,
+        completedAt: null,
+      });
+    const runningPage = (now: Date, finalAttempts = new Map()) =>
+      gradesPage([inProgressCourse()], {
+        finalAttempts,
+        runningFinals: new Map([["quiz-final", EXPIRES]]),
+        now,
+      }).courses[0]!;
+
+    it("live attempt before expires_at → running.timeUp false; nextStep stays final", () => {
+      const course = runningPage(new Date(EXPIRES.getTime() - 1));
+      expect(course.final!.result).toBeNull();
+      expect(course.final!.running).toEqual({ timeUp: false });
+      expect(course.nextStep).toBe("final");
+    });
+
+    it("expires_at exactly, and after → timeUp true (no 15 s tolerance)", () => {
+      expect(runningPage(EXPIRES).final!.running).toEqual({ timeUp: true });
+      expect(
+        runningPage(new Date(EXPIRES.getTime() + 60_000)).final!.running,
+      ).toEqual({ timeUp: true });
+    });
+
+    it("no live attempt → running null; a finished result wins over a stale running row", () => {
+      expect(
+        gradesPage([inProgressCourse()], { finalAttempts: new Map() })
+          .courses[0]!.final!.running,
+      ).toBeNull();
+      const finished = runningPage(EXPIRES, defaultFinalAttempts());
+      expect(finished.final!.running).toBeNull();
+      expect(finished.final!.result).not.toBeNull();
+    });
+
+    it("another quiz's running attempt does not mark this Final", () => {
+      const page = gradesPage([inProgressCourse()], {
+        finalAttempts: new Map(),
+        runningFinals: new Map([["quiz-other", EXPIRES]]),
+      });
+      expect(page.courses[0]!.final!.running).toBeNull();
+    });
   });
 
   it("meta + finalScorePercent + nextStep follow the enrollment status", () => {
@@ -1046,6 +1099,7 @@ describe("toGradesPageDTO", () => {
       questionCount: 5,
       reviewHref: "/belajar/gizi-seimbang/final-quiz",
       result: null,
+      running: null,
     });
     expect(course.finalScorePercent).toBe(68);
   });

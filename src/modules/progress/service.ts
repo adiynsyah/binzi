@@ -31,6 +31,7 @@ import {
   selectOpenLesson,
   selectOpenLessonQuiz,
   selectOutlineRows,
+  selectRunningAttemptsForCourse,
   selectPublishedCourseBySlug,
   revertEnrollmentFinalRow,
   revertLessonQuizRow,
@@ -790,9 +791,19 @@ export async function getCourseProgressPage(
       href: `/kursus/${course.slug}`,
     };
   }
-  const finalQuiz =
+  const [finalQuiz, runningAttempts] = await Promise.all([
     course.finalQuizId !== null
-      ? ((await selectFinalQuizSummary(course.finalQuizId)) ?? null)
-      : null;
-  return toCourseProgressPageDTO({ course, enrollment, outline, finalQuiz });
+      ? selectFinalQuizSummary(course.finalQuizId).then((row) => row ?? null)
+      : Promise.resolve(null),
+    selectRunningAttemptsForCourse(db, actor.id, course.id),
+  ]);
+  // The SERVER clock decides "waktu habis" (same clock the quiz pages use).
+  return toCourseProgressPageDTO({
+    course,
+    enrollment,
+    outline,
+    finalQuiz,
+    runningAttempts,
+    now: new Date(),
+  });
 }
