@@ -243,7 +243,7 @@ export function EmptyStateDemo() {
       <EmptyState
         label="BELUM ADA KURSUS"
         title="Anda belum mengikuti kursus apa pun"
-        description="Tiga kursus tersedia dan semuanya gratis. Materi pertama bisa ditonton dulu sebelum Anda memutuskan ikut."
+        description="Lihat isi kursus, lalu daftar gratis untuk mulai belajar."
         primaryAction={{ label: "Jelajahi semua kursus", onClick: () => {} }}
         alternativeAction={{ label: "Baca artikel dulu", onClick: () => {} }}
       />

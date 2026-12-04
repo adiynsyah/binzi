@@ -10,7 +10,7 @@ const LANGKAH = [
   {
     nomor: "01",
     judul: "Pilih kursus",
-    teks: "Tiga kursus tersedia. Materi pertama bisa ditonton dulu tanpa akun — daftar hanya kalau Anda ingin lanjut.",
+    teks: "Lihat isi kursus, lalu daftar gratis untuk mulai belajar.",
   },
   {
     nomor: "02",
