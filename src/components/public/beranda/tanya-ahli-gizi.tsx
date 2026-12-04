@@ -66,9 +66,11 @@ export function TanyaAhliGizi() {
                   <span className="rounded-pill bg-surface/10 px-2.5 py-[5px] text-[12px] font-bold text-surface">
                     {AHLI_GIZI.kredensial}
                   </span>
-                  <span className="rounded-pill bg-surface/10 px-2.5 py-[5px] font-mono text-[12px] font-medium text-surface">
-                    STR {AHLI_GIZI.str}
-                  </span>
+                  {AHLI_GIZI.str ? (
+                    <span className="rounded-pill bg-surface/10 px-2.5 py-[5px] font-mono text-[12px] font-medium text-surface">
+                      STR {AHLI_GIZI.str}
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </div>

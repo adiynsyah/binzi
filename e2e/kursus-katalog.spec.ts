@@ -133,8 +133,8 @@ test("1. katalog + detail: tamu lalu member, lebar 360–1280", async ({
   await expect(
     page.getByText("Pemula · 2 materi · 12 menit · Quiz per materi"),
   ).toBeVisible();
-  // Exact: the footer blurb and the CTA cover meta ("Ditinjau ahli gizi
-  // ber-STR aktif") also contain this substring (STATUS 20 Nov lesson 4).
+  // Exact: the footer blurb ("Materi ditinjau ahli gizi") also
+  // contains this substring (STATUS 20 Nov lesson 4).
   await expect(
     page.getByText("Ditinjau ahli gizi", { exact: true }),
   ).toBeVisible();

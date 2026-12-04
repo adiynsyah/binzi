@@ -17,7 +17,7 @@ vi.mock("../hero-illustration/hero-illustration.module.css", () => ({
 
 import { PUBLIC_HREFS } from "@/components/shared/nav-items";
 
-import { AHLI_GIZI, STATISTIK_HERO } from "./beranda-content";
+import { AHLI_GIZI } from "./beranda-content";
 import { Hero } from "./hero";
 
 // Card S6-01 §8: CTA hrefs, the highlighted "benar", and the reviewer row
@@ -43,26 +43,30 @@ describe("Hero", () => {
   it("renders the reviewer row from beranda-content.ts", () => {
     render(<Hero />);
     expect(screen.getByText(AHLI_GIZI.nama).tagName).toBe("STRONG");
-    // The credential/STR line is a text node inside the same <p> as the
+    // The credential line is a text node inside the same <p> as the
     // name, so match the paragraph and read its full text.
     const reviewer = screen.getByText(
       (_, element) =>
         element?.tagName === "P" &&
-        element.textContent?.includes(`STR ${AHLI_GIZI.str}`) === true,
+        element.textContent?.includes(AHLI_GIZI.nama) === true,
     );
     expect(reviewer.textContent).toContain(AHLI_GIZI.kredensial);
     // The photo is decorative: the name is spelled out next to it.
     expect(screen.getByAltText("")).toBeTruthy();
   });
 
-  // Review 9 Nov: the old <dl> + sr-only <dt> made screen readers announce
-  // every label twice. The plain list keeps each label in the DOM exactly
-  // once — getAllByText length 1 is the regression guard.
-  it("renders each stat label exactly once (no sr-only duplicate)", () => {
-    render(<Hero />);
-    for (const stat of STATISTIK_HERO) {
-      expect(screen.getAllByText(stat.label)).toHaveLength(1);
-    }
-    expect(screen.getByText(String(STATISTIK_HERO[0].angka))).toBeTruthy();
+  // Owner decision 4 Dec: no STR claim anywhere on the beranda while `str`
+  // is null — name and credential stay.
+  it("renders no STR text while str is null", () => {
+    const { container } = render(<Hero />);
+    expect(AHLI_GIZI.str).toBeNull();
+    expect(container.textContent).not.toMatch(/STR/);
+    expect(container.textContent).not.toContain("1234 5678");
+  });
+
+  it("has no stats row (counts were not guaranteed true)", () => {
+    const { container } = render(<Hero />);
+    expect(container.querySelector("ul")).toBeNull();
+    expect(container.textContent).not.toMatch(/kursus terkurasi|kategori artikel|soal per materi/);
   });
 });

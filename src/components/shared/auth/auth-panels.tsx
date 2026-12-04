@@ -250,14 +250,14 @@ export function LoginMarketing() {
         <ul className="mt-8 space-y-3">
           <MarketingCheckItem tone="ink">Semua kursus gratis</MarketingCheckItem>
           <MarketingCheckItem tone="ink">
-            Materi ditinjau ahli gizi ber-STR aktif
+            Materi ditinjau ahli gizi
           </MarketingCheckItem>
           <MarketingCheckItem tone="ink">
             Nilai quiz tercatat di halaman Nilai Saya
           </MarketingCheckItem>
         </ul>
         <p className="mt-10 text-sm text-ink-surface-text">
-          Sesi member bertahan 30 hari. Akun admin &amp; editor otomatis keluar
+          Sesi member bertahan 30 hari. Akun admin &amp; ahli gizi otomatis keluar
           setelah 8 jam.
         </p>
       </div>
@@ -287,7 +287,7 @@ export function RegisterMarketing() {
             Progres &amp; nilai quiz tersimpan otomatis
           </MarketingCheckItem>
           <MarketingCheckItem>
-            Materi ditinjau ahli gizi ber-STR aktif
+            Materi ditinjau ahli gizi
           </MarketingCheckItem>
           <MarketingCheckItem>
             Bisa dilanjut dari HP, hemat kuota

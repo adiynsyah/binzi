@@ -1,8 +1,8 @@
 /*
  * Beranda content constants (card S6-01 §1) — the ONE file the product
  * owner edits without touching a component: the nutritionist profile
- * (OQ-08: name & credentials from the design; the STR number is a DUMMY
- * that must be replaced before release — PRD §14.9), hero stats, hero
+ * (OQ-08: name & credentials from the design; `str` is null — no STR
+ * claim until the owner confirms a real, active number), hero
  * copy pieces reused as page metadata, consultation examples, service
  * hours/SLA copy (static for the demo — the settings rows exist but
  * reading them would make / dynamic, card §4), and the WhatsApp opening
@@ -13,8 +13,9 @@
 export const AHLI_GIZI = {
   nama: "Pundra Dara Avindharin S.Tr.Gz, M.K.M",
   kredensial: "Nutrisionis",
-  /** DUMMY — replace with the real STR before public release (PRD §14.9). */
-  str: "1234 5678 9012 3456",
+  /** Owner decision 4 Dec: no STR claim on the page. Set a real, confirmed
+   *  number to show it; null hides every "STR …" line. */
+  str: null as string | null,
   pengalaman:
     "8 tahun mendampingi ibu hamil dan keluarga menyusun menu harian. Juga meninjau seluruh materi & artikel di BINZI.",
   foto: {
@@ -27,12 +28,6 @@ export const AHLI_GIZI = {
 /** Hero subjudul (1a) — also the page metadata description (card §1). */
 export const SUBJUDUL_HERO =
   "Video singkat 3–5 menit, quiz dengan pembahasan lengkap, dan setiap materi diverifikasi ahli gizi sebelum tayang. Bisa dilanjut kapan saja dari HP.";
-
-export const STATISTIK_HERO = [
-  { angka: "3", label: "kursus terkurasi" },
-  { angka: "6", label: "kategori artikel" },
-  { angka: "10", label: "soal per materi" },
-] as const;
 
 export const CONTOH_PERTANYAAN = [
   "Menu sarapan untuk ibu hamil yang sering mual",

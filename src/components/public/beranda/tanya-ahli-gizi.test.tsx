@@ -41,4 +41,10 @@ describe("TanyaAhliGizi", () => {
     render(<TanyaAhliGizi />);
     expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
   });
+
+  it("renders no STR chip while str is null", () => {
+    const { container } = render(<TanyaAhliGizi />);
+    expect(container.textContent).not.toMatch(/STR/);
+    expect(container.textContent).not.toContain("1234 5678");
+  });
 });
