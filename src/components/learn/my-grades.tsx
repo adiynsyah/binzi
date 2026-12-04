@@ -271,6 +271,10 @@ function CourseCard({
                 <td className="py-3 pr-4 align-middle">
                   {course.final.result ? (
                     <ScoreCell result={course.final.result} />
+                  ) : course.final.running ? (
+                    <span className="font-bold text-text-muted">
+                      {course.final.running.timeUp ? "waktu habis" : "berjalan"}
+                    </span>
                   ) : (
                     <span className="font-bold text-text-muted">belum</span>
                   )}
@@ -317,7 +321,11 @@ function CourseCard({
             <p className="mt-2 text-sm text-text lg:mt-0">
               {course.nextStep === "materi"
                 ? "Selesaikan semua materi lalu kerjakan Final Quiz."
-                : "Semua materi selesai."}
+                : course.final?.running
+                  ? course.final.running.timeUp
+                    ? "Waktu Final Quiz habis."
+                    : "Final Quiz sedang berjalan."
+                  : "Semua materi selesai."}
               {course.nextStep === "final" && course.final && (
                 <>
                   {" "}
@@ -325,7 +333,11 @@ function CourseCard({
                     href={course.final.reviewHref}
                     className="font-bold text-primary-deep underline"
                   >
-                    Kerjakan Final Quiz
+                    {course.final.running
+                      ? course.final.running.timeUp
+                        ? "Lihat hasil"
+                        : "Lanjutkan Final Quiz"
+                      : "Kerjakan Final Quiz"}
                   </Link>
                 </>
               )}
