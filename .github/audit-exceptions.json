@@ -5,5 +5,12 @@
     "reason": "Critical, published 2026-12-01: command injection only on Windows when spawning batch files (cross-spawn >=7.0.0 <7.1.0). Lockfile has 7.0.6, reached only through dev/CLI tooling (eslint; shadcn -> execa, @dotenvx/dotenvx, @modelcontextprotocol/sdk); not imported by src/, e2e/ or scripts/, not bundled; Vercel and local dev are not Windows. Fix 7.1.0 (2026-11-28) with follow-ups 7.1.1/7.1.2 (7.1.2 released 2026-11-29T03:57Z) is non-breaking but younger than the 14-day soak. Upgrade to cross-spawn 7.1.2 via --before once it turns 14 days, then remove this entry.",
     "soakUntil": "2026-12-13",
     "expires": "2026-12-20"
+  },
+  {
+    "id": "GHSA-m6qr-m48x-3xhh",
+    "package": "cross-spawn",
+    "reason": "High, surfaced in the npm advisory feed by 2026-12-04: argument injection on Windows via backslashes before a double quote when cross-spawn runs a command through cmd.exe (cross-spawn >=7.0.4 <7.1.0, CWE-88). Same exposure as GHSA-ghv9-86vm-4v8m: lockfile 7.0.6 reached only through dev/CLI tooling (eslint; shadcn -> execa, @dotenvx/dotenvx, @modelcontextprotocol/sdk); not imported by src/, e2e/ or scripts/, not bundled; Vercel and local dev are not Windows. Fixed in 7.1.0; target 7.1.2 (2026-11-29T03:57Z, also carries the 7.1.1 fix for GHSA-w3gc-668g-rf8f) via --before once it turns 14 days, then remove this entry together with GHSA-ghv9-86vm-4v8m.",
+    "soakUntil": "2026-12-13",
+    "expires": "2026-12-20"
   }
 ]
