@@ -163,7 +163,7 @@ describe("reset password email (15a)", () => {
 });
 
 describe("welcome email (15a)", () => {
-  it("carries the three-facts list and the preference line", () => {
+  it("carries the three-facts list (no reminder-setting promise)", () => {
     const { subject, html } = welcomeEmail({
       recipientEmail: "rina@example.com",
       userName: "Rina Kurnia",
