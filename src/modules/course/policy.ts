@@ -9,6 +9,7 @@
 import type { UserRole } from "@/lib/rbac";
 import { roleAtLeast } from "@/lib/rbac";
 import { ForbiddenError } from "@/lib/errors";
+import { roleRequiredMessage } from "@/modules/user/schema";
 
 import type { ContentStatus } from "./schema";
 
@@ -25,7 +26,7 @@ export type Actor = {
  */
 export function assertCanManageCourses(actor: Actor): void {
   if (!roleAtLeast(actor.role, "EDITOR")) {
-    throw new ForbiddenError("Aksi ini memerlukan peran editor");
+    throw new ForbiddenError(roleRequiredMessage("EDITOR"));
   }
 }
 

@@ -8,6 +8,7 @@
 // The schema import is type-only so policy tests run without any db setup.
 import type { userRoleEnum } from "@/db/schema";
 import { ForbiddenError, NotFoundError } from "@/lib/errors";
+import { roleRequiredMessage } from "@/modules/user/schema";
 
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 
@@ -60,8 +61,7 @@ export function assertSelfOrAdmin(actor: Actor, userId: string): void {
 /** Role gate for shared/admin resources — insufficient role gets 403. */
 export function assertMinRole(actor: Actor, min: UserRole): void {
   if (!hasMinRole(actor.role, min)) {
-    const readable = min.replaceAll("_", " ").toLowerCase();
-    throw new ForbiddenError(`Aksi ini memerlukan peran ${readable}`);
+    throw new ForbiddenError(roleRequiredMessage(min));
   }
 }
 

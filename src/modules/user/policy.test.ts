@@ -93,6 +93,18 @@ describe("assertMinRole", () => {
     }
     expect(() => assertMinRole(editor, "ADMIN")).toThrow(ForbiddenError);
   });
+
+  it("words each required role: EDITOR → ahli gizi, others unchanged", () => {
+    expect(() => assertMinRole(member, "EDITOR")).toThrow(
+      "Aksi ini memerlukan peran ahli gizi",
+    );
+    expect(() => assertMinRole(member, "ADMIN")).toThrow(
+      "Aksi ini memerlukan peran admin",
+    );
+    expect(() => assertMinRole(admin, "SUPER_ADMIN")).toThrow(
+      "Aksi ini memerlukan peran super admin",
+    );
+  });
 });
 
 // ---------------------------------------------- card S5-06 adminCapabilities

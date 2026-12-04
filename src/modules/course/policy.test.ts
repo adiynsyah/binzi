@@ -83,3 +83,11 @@ describe("courseActionsFor", () => {
     }
   });
 });
+
+describe("assertCanManageCourses message", () => {
+  it("names the editor role as ahli gizi", () => {
+    expect(() => assertCanManageCourses(actor("MEMBER"))).toThrow(
+      "Aksi ini memerlukan peran ahli gizi",
+    );
+  });
+});

@@ -12,6 +12,7 @@ import {
   loginRedirectPath,
   minRoleForPath,
   pathAllows,
+  requireApiRole,
   roleAtLeast,
   toSessionUser,
   type SessionUser,
@@ -225,5 +226,29 @@ describe("toSessionUser — fail closed", () => {
     ).toBeNull();
     expect(toSessionUser({ user: { role: "MEMBER", status: "ACTIVE" } })).toBeNull();
     expect(toSessionUser({ user: null })).toBeNull();
+  });
+});
+
+describe("requireApiRole — 403 wording", () => {
+  const request = new Request("http://localhost/api/x");
+  const messageFor = async (actor: UserRole, min: UserRole) => {
+    try {
+      await requireApiRole(min, request, async () => sessionOf(actor));
+    } catch (error) {
+      return (error as Error).message;
+    }
+    return null;
+  };
+
+  it("EDITOR is named ahli gizi, other roles keep their name", async () => {
+    expect(await messageFor("MEMBER", "EDITOR")).toBe(
+      "Aksi ini memerlukan peran ahli gizi",
+    );
+    expect(await messageFor("EDITOR", "ADMIN")).toBe(
+      "Aksi ini memerlukan peran admin",
+    );
+    expect(await messageFor("ADMIN", "SUPER_ADMIN")).toBe(
+      "Aksi ini memerlukan peran super admin",
+    );
   });
 });

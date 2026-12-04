@@ -29,6 +29,7 @@ import { z } from "zod";
 
 import { userRoleEnum, userStatusEnum } from "@/db/schema";
 import { safeInternalRedirectPath } from "@/modules/auth/schema";
+import { roleRequiredMessage } from "@/modules/user/schema";
 import { ForbiddenError, UnauthorizedError } from "./errors";
 
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
@@ -266,8 +267,7 @@ export async function requireApiRole(
 ): Promise<SessionUser> {
   const user = await requireApiUser(request, readSession);
   if (!roleAtLeast(user.role, min)) {
-    const readable = min.replaceAll("_", " ").toLowerCase();
-    throw new ForbiddenError(`Aksi ini memerlukan peran ${readable}`);
+    throw new ForbiddenError(roleRequiredMessage(min));
   }
   return user;
 }
