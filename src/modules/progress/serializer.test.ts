@@ -1030,6 +1030,8 @@ function progressInput(
     enrollment: progressEnrollment(),
     outline: [],
     finalQuiz: { durationMinutes: 20, questionCount: 10 },
+    runningAttempts: [],
+    now: MY_NOW,
     ...overrides,
   };
 }
@@ -1068,6 +1070,7 @@ describe("toCourseProgressPageDTO — lesson rows", () => {
         "hasVideo",
         "scorePercent",
         "isPassed",
+        "runningQuiz",
         "video",
       ].sort(),
     );
@@ -1240,6 +1243,151 @@ describe("toCourseProgressPageDTO — lesson rows", () => {
     );
     if (dto.state !== "progres") throw new Error("expected progres");
     expect(dto.lessons[0]!.scorePercent).toBe(69);
+  });
+});
+
+describe("toCourseProgressPageDTO — quiz berjalan (A9c-2)", () => {
+  const EXPIRES = new Date(MY_NOW.getTime() + 60_000);
+  const running = (lessonId: string | null, isFinal = false, expiresAt = EXPIRES) => ({
+    lessonId,
+    isFinal,
+    expiresAt,
+  });
+  const completed = (position: number) =>
+    lessonRow(position, {
+      status: "COMPLETED",
+      quizAttempted: true,
+      quizScorePercent: "80.00",
+    });
+
+  function page(input: Partial<CourseProgressInput>) {
+    const dto = toCourseProgressPageDTO(progressInput(input));
+    if (dto.state !== "progres") throw new Error("expected progres");
+    return dto;
+  }
+
+  it("a running lesson attempt → quiz-berjalan with the QUIZ href; others untouched", () => {
+    const dto = page({
+      outline: [
+        lessonRow(1, { status: "IN_PROGRESS" }),
+        lessonRow(2, { status: "IN_PROGRESS" }),
+      ],
+      runningAttempts: [running("lesson-1")],
+    });
+    expect(dto.lessons[0]).toMatchObject({
+      status: "quiz-berjalan",
+      href: lessonHref("gizi-seimbang", "materi-1"),
+      runningQuiz: {
+        href: quizHref("gizi-seimbang", "materi-1"),
+        timeUp: false,
+      },
+    });
+    expect(dto.lessons[1]).toMatchObject({
+      status: "quiz-belum",
+      runningQuiz: null,
+    });
+  });
+
+  it("timeUp boundary: expires_at − 1 ms is berjalan; expires_at is waktu habis (server now, no tolerance)", () => {
+    const at = (now: Date) =>
+      page({
+        outline: [lessonRow(1, { status: "IN_PROGRESS" })],
+        runningAttempts: [running("lesson-1")],
+        now,
+      }).lessons[0]!.runningQuiz!.timeUp;
+    expect(at(new Date(EXPIRES.getTime() - 1))).toBe(false);
+    expect(at(EXPIRES)).toBe(true);
+    expect(at(new Date(EXPIRES.getTime() + 10_000))).toBe(true);
+  });
+
+  it("after an admin reset: quiz_attempted false + status IN_PROGRESS + a NEW attempt → quiz-berjalan", () => {
+    const dto = page({
+      outline: [lessonRow(1, { status: "IN_PROGRESS", quizAttempted: false })],
+      runningAttempts: [running("lesson-1")],
+    });
+    expect(dto.lessons[0]!.status).toBe("quiz-berjalan");
+  });
+
+  it("a running attempt of a LOCKED lesson never produces a link (terkunci, href null)", () => {
+    const dto = page({
+      course: { ...PROGRESS_COURSE, isSequential: true },
+      outline: [lessonRow(1), lessonRow(2, { status: "IN_PROGRESS" })],
+      runningAttempts: [running("lesson-2")],
+    });
+    expect(dto.lessons[1]).toMatchObject({
+      status: "terkunci",
+      href: null,
+      runningQuiz: null,
+    });
+  });
+
+  it("runningQuiz is null for every other status", () => {
+    const dto = page({
+      outline: [completed(1), lessonRow(2), lessonRow(3, { status: "IN_PROGRESS" })],
+      runningAttempts: [],
+    });
+    expect(dto.lessons.map((lesson) => lesson.runningQuiz)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("Final: running attempt → berjalan (beats terbuka AND terkunci); timeUp at expires_at", () => {
+    const base = { runningAttempts: [running(null, true)] };
+    expect(
+      page({ ...base, outline: [completed(1), completed(2)] }).final,
+    ).toMatchObject({ status: "berjalan", timeUp: false });
+    expect(
+      page({ ...base, outline: [completed(1), lessonRow(2)] }).final,
+    ).toMatchObject({ status: "berjalan", timeUp: false });
+    expect(
+      page({
+        ...base,
+        outline: [completed(1), completed(2)],
+        now: EXPIRES,
+      }).final,
+    ).toMatchObject({ status: "berjalan", timeUp: true });
+  });
+
+  it("Final: no running attempt keeps terkunci/terbuka; timeUp false", () => {
+    expect(
+      page({ outline: [completed(1), completed(2)] }).final,
+    ).toMatchObject({ status: "terbuka", timeUp: false });
+    expect(page({ outline: [completed(1), lessonRow(2)] }).final).toMatchObject(
+      { status: "terkunci", timeUp: false },
+    );
+  });
+
+  it("Final: after a Final reset (enrollment IN_PROGRESS) + a new attempt → berjalan", () => {
+    const dto = page({
+      outline: [completed(1), completed(2)],
+      enrollment: progressEnrollment({ status: "IN_PROGRESS" }),
+      runningAttempts: [running(null, true)],
+    });
+    expect(dto.final!.status).toBe("berjalan");
+  });
+
+  it("Final: a finished enrollment is selesai even with a stale running row", () => {
+    const dto = page({
+      outline: [completed(1), completed(2)],
+      enrollment: progressEnrollment({ status: "PASSED" }),
+      runningAttempts: [running(null, true)],
+    });
+    expect(dto.final).toMatchObject({ status: "selesai", timeUp: false });
+  });
+
+  it("a Final attempt never marks a lesson, and a lesson attempt never marks the Final", () => {
+    const dto = page({
+      outline: [lessonRow(1, { status: "IN_PROGRESS" })],
+      runningAttempts: [running(null, true)],
+    });
+    expect(dto.lessons[0]!.status).toBe("quiz-belum");
+    const other = page({
+      outline: [completed(1), completed(2)],
+      runningAttempts: [running("lesson-1")],
+    });
+    expect(other.final!.status).toBe("terbuka");
   });
 });
 

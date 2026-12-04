@@ -169,6 +169,10 @@ export type CourseProgressLessonDTO = {
   hasVideo: boolean; // video_status READY
   scorePercent: number | null; // Math.floor; only when the quiz was attempted
   isPassed: boolean | null; // stored quiz_is_passed
+  /** Only quiz-berjalan (card A9c-2): the QUIZ page href (the action goes
+   *  there, the title still goes to the lesson) + whether the server clock
+   *  already passed expires_at. */
+  runningQuiz: { href: string; timeUp: boolean } | null;
   /** Only sedang-dipelajari + READY + duration > 0 (both decision-3
    *  branches); positionSeconds clamped to durationSeconds (the schema
    *  allows +5 s of slack — never render "01:43 / 01:40"). */
@@ -186,7 +190,9 @@ export type CourseProgressPageDTO =
       lastActivityAt: string; // enrollments.updated_at, ISO
       lessons: CourseProgressLessonDTO[];
       final: {
-        status: "terkunci" | "terbuka" | "selesai"; // decision 4
+        status: "terkunci" | "terbuka" | "berjalan" | "selesai"; // decision 4 + A9c-2
+        /** Only berjalan: the server clock already passed expires_at. */
+        timeUp: boolean;
         href: string; // finalQuizHref
         questionCount: number;
         durationMinutes: number;
@@ -220,7 +226,27 @@ export type CourseProgressInput = {
   };
   outline: readonly LessonOutlineRow[];
   finalQuiz: { durationMinutes: number; questionCount: number } | null;
+  /** The actor's live attempts in this course (selectRunningAttemptsForCourse). */
+  runningAttempts: readonly RunningAttemptRow[];
+  /** SERVER clock, handed in by the service — the serializer stays pure and
+   *  never reads Date.now() (a device clock never reaches this path). */
+  now: Date;
 };
+
+/** selectRunningAttemptsForCourse's row: a lesson quiz (lessonId set) or the
+ *  Final Quiz (isFinal), plus the attempt's authoritative expiry. */
+export type RunningAttemptRow = {
+  lessonId: string | null;
+  isFinal: boolean;
+  expiresAt: Date;
+};
+
+/** Waktu habis, from the participant's side: the server clock reached
+ *  expires_at. No 15 s tolerance — the link is right in both windows
+ *  (≤ +15 s the runner collects; beyond it the page is kedaluwarsa). */
+export function isTimeUp(now: Date, expiresAt: Date): boolean {
+  return now.getTime() >= expiresAt.getTime();
+}
 
 // ---------------------------------------------------------- lesson page
 
@@ -734,7 +760,20 @@ export function toMyCourseDTO(row: MyCourseRow): MyCourseDTO {
 export function toCourseProgressPageDTO(
   input: CourseProgressInput,
 ): CourseProgressPageDTO {
-  const { course, enrollment, outline, finalQuiz } = input;
+  const { course, enrollment, outline, finalQuiz, runningAttempts, now } =
+    input;
+  const runningByLesson = new Map<string, Date>();
+  let runningFinal: Date | null = null;
+  for (const attempt of runningAttempts) {
+    if (attempt.isFinal) runningFinal = attempt.expiresAt;
+    else if (attempt.lessonId !== null) {
+      runningByLesson.set(attempt.lessonId, attempt.expiresAt);
+    }
+  }
+  const statusRows = outline.map((row) => ({
+    ...row,
+    quizRunning: runningByLesson.has(row.id),
+  }));
   const completedLessonCount = outline.filter(
     (row) => row.status === "COMPLETED",
   ).length;
@@ -743,7 +782,13 @@ export function toCourseProgressPageDTO(
   );
   const lessons: CourseProgressLessonDTO[] = outline.map((row, index) => {
     const position = index + 1;
-    const status = courseLessonStatus(position, row, outline, course.isSequential);
+    const status = courseLessonStatus(
+      position,
+      statusRows[index]!,
+      statusRows,
+      course.isSequential,
+    );
+    const runningExpiry = runningByLesson.get(row.id);
     return {
       position,
       title: row.title,
@@ -755,6 +800,13 @@ export function toCourseProgressPageDTO(
           ? Math.floor(Number(row.quizScorePercent ?? 0))
           : null,
       isPassed: row.quizIsPassed,
+      runningQuiz:
+        status === "quiz-berjalan" && runningExpiry !== undefined
+          ? {
+              href: quizHref(course.slug, row.slug),
+              timeUp: isTimeUp(now, runningExpiry),
+            }
+          : null,
       video:
         status === "sedang-dipelajari" &&
         row.videoStatus === "READY" &&
@@ -788,9 +840,15 @@ export function toCourseProgressPageDTO(
             status:
               enrollment.status !== "IN_PROGRESS"
                 ? "selesai"
-                : allLessonsCompleted(outline)
-                  ? "terbuka"
-                  : "terkunci",
+                : runningFinal !== null
+                  ? "berjalan"
+                  : allLessonsCompleted(outline)
+                    ? "terbuka"
+                    : "terkunci",
+            timeUp:
+              enrollment.status === "IN_PROGRESS" &&
+              runningFinal !== null &&
+              isTimeUp(now, runningFinal),
             href: finalQuizHref(course.slug),
             questionCount: finalQuiz.questionCount,
             durationMinutes: finalQuiz.durationMinutes,

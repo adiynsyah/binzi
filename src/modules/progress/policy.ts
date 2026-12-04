@@ -117,6 +117,7 @@ export type CourseLessonStatus =
   | "selesai"
   | "terkunci"
   | "quiz-belum"
+  | "quiz-berjalan"
   | "sedang-dipelajari"
   | "belum-mulai";
 
@@ -129,6 +130,9 @@ export type CourseLessonStatusRow = {
   videoStatus: (typeof videoStatusEnum.enumValues)[number];
   /** NUMERIC as it leaves the driver — isQuizEligible Number()s it. */
   videoWatchedPercent: string | null;
+  /** The actor has a live (IN_PROGRESS, not reset) attempt on this lesson's
+   *  quiz — from selectRunningAttemptsForCourse, never lesson_progress. */
+  quizRunning: boolean;
 };
 
 /**
@@ -139,14 +143,16 @@ export type CourseLessonStatusRow = {
  *   2. gate locked → terkunci;
  *   3. quiz attempted but not COMPLETED (video requirement unmet) →
  *      sedang-dipelajari;
- *   4. opened (a status row exists and left NOT_STARTED) AND quiz
+ *   4. a live quiz attempt (IN_PROGRESS) → quiz-berjalan — before the
+ *      eligibility rule because an existing attempt outranks the video
+ *      gate on the quiz page too (card A9c-2);
+ *   5. opened (a status row exists and left NOT_STARTED) AND quiz
  *      eligible (video ≥ 90 % or no READY video) → quiz-belum;
- *   5. opened → sedang-dipelajari;
- *   6. otherwise → belum-mulai.
- * A live quiz attempt does NOT count as attempted (quiz_attempted is
- * written at submit), so a running attempt still reads quiz-belum here
- * while the lesson page's quiz card says "berjalan" — same data, different
- * question (noted in the PR's Keputusan & asumsi).
+ *   6. opened → sedang-dipelajari;
+ *   7. otherwise → belum-mulai.
+ * quiz_attempted is only written at submit, so a running attempt is read
+ * from quiz_attempts (`quizRunning`) — otherwise it would read quiz-belum
+ * while the timer is already counting (the A9c-2 finding).
  */
 export function courseLessonStatus(
   position: number,
@@ -157,6 +163,7 @@ export function courseLessonStatus(
   if (row.status === "COMPLETED") return "selesai";
   if (!isLessonUnlocked(position, outline, isSequential)) return "terkunci";
   if (row.quizAttempted === true) return "sedang-dipelajari";
+  if (row.quizRunning) return "quiz-berjalan";
   const opened = row.status !== null && row.status !== "NOT_STARTED";
   if (opened && isQuizEligible(row)) return "quiz-belum";
   if (opened) return "sedang-dipelajari";

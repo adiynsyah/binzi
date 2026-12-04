@@ -39,6 +39,7 @@ function lessonDto(
     hasVideo: false,
     scorePercent: null,
     isPassed: null,
+    runningQuiz: null,
     video: null,
     ...overrides,
   };
@@ -60,6 +61,7 @@ function progresDto(
     final: {
       status: "terkunci",
       href: "/belajar/kursus-x/final-quiz",
+      timeUp: false,
       questionCount: 10,
       durationMinutes: 20,
     },
@@ -224,6 +226,7 @@ describe("CourseProgress — baris Final Quiz", () => {
         progres={progresDto({
           final: {
             status: "terbuka",
+            timeUp: false,
             href: "/belajar/kursus-x/final-quiz",
             questionCount: 10,
             durationMinutes: 20,
@@ -247,6 +250,7 @@ describe("CourseProgress — baris Final Quiz", () => {
         progres={progresDto({
           final: {
             status: "selesai",
+            timeUp: false,
             href: "/belajar/kursus-x/final-quiz",
             questionCount: 10,
             durationMinutes: 20,
@@ -326,5 +330,90 @@ describe("CourseProgress — ringkasan (8c kanan)", () => {
     expect(screen.getByText("—")).toBeTruthy();
     expect(screen.getByText("rata-rata 0 quiz materi")).toBeTruthy();
     expect(screen.getByText("Terakhir diakses 18 Nov 2026")).toBeTruthy();
+  });
+});
+
+describe("CourseProgress — quiz berjalan (A9c-2)", () => {
+  const QUIZ_HREF = "/belajar/kursus-x/materi-2/quiz";
+
+  function renderRunning(timeUp: boolean) {
+    render(
+      <CourseProgress
+        progres={progresDto({
+          lessons: [
+            lessonDto(2, {
+              status: "quiz-berjalan",
+              hasVideo: true,
+              runningQuiz: { href: QUIZ_HREF, timeUp },
+            }),
+          ],
+        })}
+        weights={WEIGHTS_70_30}
+      />,
+    );
+  }
+
+  it("berjalan: status line, no 'belum dikerjakan', button goes to the QUIZ page", () => {
+    renderRunning(false);
+    expect(
+      screen.getByText("Quiz sedang berjalan · waktu terus dihitung"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/belum dikerjakan/i)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Kerjakan quiz" })).toBeNull();
+    const button = screen.getByRole("link", { name: /Lanjutkan quiz/ });
+    expect(button.getAttribute("href")).toBe(QUIZ_HREF);
+    // The title still goes to the LESSON page.
+    expect(
+      screen.getByRole("link", { name: "2 · Materi 2" }).getAttribute("href"),
+    ).toBe("/belajar/kursus-x/materi-2");
+  });
+
+  it("waktu habis: its own line + 'Lihat hasil' to the quiz page", () => {
+    renderRunning(true);
+    expect(
+      screen.getByText("Waktu habis · buka untuk melihat hasil"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/waktu terus dihitung/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: /Lihat hasil/ }).getAttribute("href"),
+    ).toBe(QUIZ_HREF);
+    expect(screen.queryByRole("link", { name: /Lanjutkan quiz/ })).toBeNull();
+  });
+
+  it("Final berjalan: line + 'Lanjutkan Final Quiz'; waktu habis: 'Lihat hasil Final Quiz'", () => {
+    const finalDto = (timeUp: boolean) =>
+      progresDto({
+        final: {
+          status: "berjalan",
+          timeUp,
+          href: "/belajar/kursus-x/final-quiz",
+          questionCount: 10,
+          durationMinutes: 20,
+        },
+      });
+    const { rerender } = render(
+      <CourseProgress progres={finalDto(false)} weights={WEIGHTS_70_30} />,
+    );
+    expect(
+      screen.getByText("Final Quiz sedang berjalan · waktu terus dihitung"),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: /Lanjutkan Final Quiz/ })
+        .getAttribute("href"),
+    ).toBe("/belajar/kursus-x/final-quiz");
+    expect(screen.queryByRole("link", { name: "Kerjakan Final Quiz" })).toBeNull();
+
+    rerender(
+      <CourseProgress progres={finalDto(true)} weights={WEIGHTS_70_30} />,
+    );
+    expect(
+      screen.getByText("Waktu habis · buka untuk melihat hasil"),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: /Lihat hasil Final Quiz/ })
+        .getAttribute("href"),
+    ).toBe("/belajar/kursus-x/final-quiz");
   });
 });

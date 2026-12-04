@@ -44,6 +44,7 @@ import type {
   MyCourseRow,
   OpenQuizRow,
   PlaybackSourceRow,
+  RunningAttemptRow,
 } from "./serializer";
 
 /**
@@ -442,6 +443,51 @@ export async function selectOutlineRows(
     )
     .where(eq(lessons.courseId, courseId))
     .orderBy(asc(lessons.orderIndex), asc(lessons.id));
+}
+
+/**
+ * The actor's live attempts in ONE course (card A9c-2): every IN_PROGRESS,
+ * not-reset quiz_attempts row whose quiz is one of the course's lesson
+ * quizzes or its Final Quiz. `user_id = actor` in the WHERE is the
+ * anti-IDOR clause; `reset_at IS NULL` keeps an admin-reset attempt out
+ * (QZ-19). The one_active_attempt index bounds this to one row per quiz,
+ * so at most (lessons + 1) rows. A separate query on purpose:
+ * selectOutlineRows also feeds the write paths and the lesson page.
+ */
+export async function selectRunningAttemptsForCourse(
+  executor: DbOrTx,
+  actorId: string,
+  courseId: string,
+): Promise<RunningAttemptRow[]> {
+  return executor
+    .select({
+      lessonId: lessons.id,
+      isFinal: sql<boolean>`${courses.id} is not null`,
+      expiresAt: quizAttempts.expiresAt,
+    })
+    .from(quizAttempts)
+    .leftJoin(
+      lessons,
+      and(
+        eq(lessons.quizId, quizAttempts.quizId),
+        eq(lessons.courseId, courseId),
+      ),
+    )
+    .leftJoin(
+      courses,
+      and(
+        eq(courses.id, courseId),
+        eq(courses.finalQuizId, quizAttempts.quizId),
+      ),
+    )
+    .where(
+      and(
+        eq(quizAttempts.userId, actorId),
+        eq(quizAttempts.status, "IN_PROGRESS"),
+        sql`${quizAttempts.resetAt} is null`,
+        sql`(${lessons.id} is not null or ${courses.id} is not null)`,
+      ),
+    );
 }
 
 /**
