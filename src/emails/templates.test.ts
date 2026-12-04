@@ -177,8 +177,11 @@ describe("welcome email (15a)", () => {
     expect(html).toMatch(/01 &middot;<\/strong> Setiap quiz hanya/);
     expect(html).toMatch(/02 &middot;<\/strong>/);
     expect(html).toMatch(/03 &middot;<\/strong>/);
+    // No promise of a setting that does not exist, no unconfirmed STR claim.
+    expect(html).not.toContain("pengingat belajar");
+    expect(html).not.toContain("ber-STR");
     expect(html).toContain(
-      "Tidak ingin menerima pengingat belajar? Atur di Profil &amp; pengaturan",
+      "Materi ditinjau ahli gizi; untuk kondisi pribadi tetap periksakan ke tenaga kesehatan.",
     );
   });
 

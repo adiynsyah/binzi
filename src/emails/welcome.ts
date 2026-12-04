@@ -73,10 +73,7 @@ export function welcomeEmail(input: WelcomeEmailInput) {
       ),
       numberedItem(
         "03",
-        "Materi ditinjau nutrisionis <strong>ber-STR</strong>; untuk kondisi pribadi tetap periksakan ke tenaga kesehatan.",
-      ),
-      p(
-        "Tidak ingin menerima pengingat belajar? Atur di Profil &amp; pengaturan — email penting soal akun tetap dikirim.",
+        "Materi ditinjau ahli gizi; untuk kondisi pribadi tetap periksakan ke tenaga kesehatan.",
       ),
     ].join(""),
   });
