@@ -823,12 +823,13 @@ describe("getCourseProgressPage — quiz berjalan (A9c-2)", () => {
     const quizA = await quizIdOf(made.lessons[0]!.id);
     const quizB = await quizIdOf(made.lessons[1]!.id);
 
-    // Reset (QZ-19) on lesson 1; EXPIRED on lesson 2; B's live attempt on 1.
+    // Reset (QZ-19) on lesson 1 — still IN_PROGRESS here on purpose, so ONLY
+    // the reset_at filter keeps it out; EXPIRED on lesson 2; B's live
+    // attempt on lesson 1.
     await startAttempt(member.id, enrollment.id, quizA, {
       resetAt: new Date(),
       resetBy: EDITOR.id,
       resetReason: "uji",
-      status: "EXPIRED",
     });
     await startAttempt(member.id, enrollment.id, quizB, { status: "EXPIRED" });
     await startAttempt(other.id, otherEnrollment.id, quizA);
@@ -842,7 +843,12 @@ describe("getCourseProgressPage — quiz berjalan (A9c-2)", () => {
       null,
     ]);
 
-    // A fresh live attempt after the reset (attemptNumber 2) → berjalan.
+    // Recovery flips the reset attempt to EXPIRED (frees one_active_attempt);
+    // a fresh live attempt after it (attemptNumber 2) → berjalan.
+    await db
+      .update(schema.quizAttempts)
+      .set({ status: "EXPIRED" })
+      .where(sql`${schema.quizAttempts.userId} = ${member.id} and ${schema.quizAttempts.quizId} = ${quizA}`);
     await startAttempt(member.id, enrollment.id, quizA, { attemptNumber: 2 });
     const again = await pageOf(member, made.slug);
     expect(again.lessons[0]!.status).toBe("quiz-berjalan");
