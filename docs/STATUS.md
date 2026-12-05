@@ -1,9 +1,101 @@
 # Status Proyek BINZI — catatan untuk melanjutkan di chat baru
 
-> Terakhir diperbarui: 2 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
+> Terakhir diperbarui: 5 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
 > Untuk melanjutkan: buka chat baru, unggah file ini + `docs/tasks/URUTAN-KERJA.md`, lalu pakai prompt di bagian paling bawah.
 
-## Pembaruan 2 Des 2026 — A9a di-merge, gladi UAT A9b (0 blocker, 6 mayor), email sungguhan aktif (baca ini dulu, lalu 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+## Pembaruan 5 Des 2026 — A9c-1 … A9c-4 di-merge, enam temuan mayor gladi tertutup di Production (baca ini dulu, lalu 2 Des, 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+
+Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya.
+
+### Posisi
+- `main` = `3aeb26d` (#174). **A9c selesai sebelum pembekuan fitur Sen 7 Des.** Keenam temuan mayor gladi 2 Des sudah di-merge dan diverifikasi di Production. Tanpa migrasi (terakhir tetap `0002`), tanpa dependensi baru.
+- Sisa sebelum UAT Jum 11 Des: tugas pemilik no. 18, 21, 24 dan gladi ulang singkat Sel 8 – Kam 10 Des.
+- Gate audit 1 excused / 0 blocking. Gate menghitung **per paket**: dua advisory `cross-spawn` = "1 excused".
+- Next tetap **16.4.1** selama UAT (keputusan 5 Des no. 2).
+
+### Yang di-merge 2–5 Des
+
+| PR | Isi |
+|---|---|
+| #169 | STATUS 2 Des + kartu A9c |
+| #170 | A9c-1: timer quiz mengikuti server (3 Des) |
+| #171 | Chore audit: pengecualian `cross-spawn` GHSA-m6qr-m48x-3xhh (pemilik, 4 Des) |
+| #172 | A9c-2: status quiz sedang berjalan di progres kursus dan Nilai Saya (4 Des) |
+| #173 | A9c-3: Turnstile gagal → Banner + "Coba lagi" (4 Des) |
+| #174 | A9c-4: copy beranda dan kredensial (5 Des) |
+
+### A9c-1 (#170) — timer quiz
+- Waktu tampil = `serverNow` + selisih `performance.now()` (jam monotonik), bukan `Date.now()` + offset sekali hitung. |ΔDate − Δperf| > 2 s → resinkron; `visibilitychange` → resinkron (gerbang 10 s).
+- Sisa klien habis → flush jawaban → tanya server lewat `router.refresh()`. **Klien tidak pernah POST submit karena jam perangkat.** DTO dengan `serverNow ≥ expiresAt` → runner mengumpulkan, juga saat mount.
+- Penjaga offline sebelum setiap `refresh()`: `navigator.onLine` → probe `/api/health` (4 s, `AbortController`) → "Belum tersambung ke server. Periksa koneksi internet Anda."; listener `online`. Alasannya: `router.refresh()` saat jaringan putus melakukan navigasi keras ke halaman error (Next `fetch-server-response`).
+- Copy: "Memeriksa sisa waktu ke server…", "Waktu habis — mengumpulkan jawaban…".
+- **V-02 diulang pemilik di iPhone setelah deploy:** jam dimajukan di tengah quiz → tidak terkumpul ✓.
+
+### A9c-2 (#172) — status quiz berjalan
+- Progres kursus: status `quiz-berjalan` (materi) dan `berjalan` (Final) dari attempt `IN_PROGRESS`. `isTimeUp = now >= expiresAt` memakai jam server → "waktu habis · buka untuk melihat hasil". Nilai Saya Final: "berjalan" / "waktu habis".
+- Query `selectRunningAttemptsForCourse` (progress) dan `selectRunningFinalAttempts` (attempt). Reset attempt mengembalikan `quiz_attempted=false` dan status `IN_PROGRESS` (`revertLessonQuizRow`).
+- Diverifikasi Claude chat di Production 4 Des ✓.
+
+### A9c-3 (#173) — Turnstile
+- `error-callback(code)` → Banner `role="alert"` "Verifikasi keamanan gagal. Pastikan jam HP diatur otomatis dan koneksi stabil, lalu coba lagi." + "Coba lagi" → `turnstile.reset(widgetId)`. Baris "Kode: …" di luar alert, karena callback bisa terpanggil berulang untuk masalah yang sama dan tidak boleh diumumkan ulang. `error-callback` tanpa nilai kembali (falsy = Turnstile hanya mencatat peringatan; retry otomatis tetap jalan).
+- `expired` dan `timeout` → hanya mengosongkan token; Turnstile me-refresh sendiri (`refresh-expired`/`refresh-timeout` = `auto`). **Teks kartu asli (reset otomatis saat expired, Banner saat timeout) keliru terhadap dokumentasi** dan dikoreksi 5 Des.
+- Script gagal dimuat → Banner yang sama; "Coba lagi" memuat ulang script **tanpa** `location.reload()`, jadi email/password yang sudah diketik tidak hilang. Menyimpang dari kartu ("Muat ulang halaman"), dicatat di PR.
+- e2e tanpa kunci atau build baru: `page.route` pada `https://challenges.cloudflare.com/turnstile/**` — abort (script gagal) dan stub `api.js` (`error-callback("300030")` → reset → `callback`).
+- Keempat form (masuk, daftar, lupa password, kirim ulang verifikasi) memakai kontrak yang sama: `key` + `onVerify` + `onExpire` yang mengosongkan token.
+- Production 4 Des (Claude chat): bundle baru aktif, jalur normal tanpa Banner ✓. Jalur gagal → tugas no. 24.
+
+### A9c-4 (#174) — copy dan kredensial
+- **STR: semua klaim dihapus** (keputusan 5 Des no. 1). `AHLI_GIZI.str = null` → baris dan chip STR tidak dirender. Footer dan panel /masuk, /daftar: "Materi ditinjau ahli gizi". Email selamat datang poin 03: "Materi ditinjau ahli gizi; …"; kalimat pengingat belajar dihapus.
+- Statistik hero (3 kursus / 6 kategori / 10 soal) dihapus: tidak ada yang dijamin benar.
+- Janji pratinjau tanpa akun dihapus (cara kerjanya, CTA penutup, demo UI).
+- 403: helper `roleRequiredMessage()` (`modules/user/schema.ts`) memakai label peran dalam huruf kecil → hanya EDITOR yang berubah ("peran ahli gizi"); member/admin/super admin tetap. Dipakai di `rbac.ts`, `user/policy.ts`, dan policy course/quiz/lesson/media (tiga berkas terakhir di luar kartu, ditemukan saat tinjauan).
+- Footer memakai "Materi ditinjau ahli gizi", bukan "Ditinjau ahli gizi", supaya `e2e/kursus-katalog.spec.ts:139` (teks persis) tetap menemukan satu elemen.
+- Production 5 Des (Claude chat): `/`, `/masuk`, `/daftar`, `/kursus`, detail [DEMO] — 9 pola lama tidak ada, copy baru ada, tanpa nomor STR ✓. Email selamat datang dicek saat akun peserta baru dibuat (no. 21).
+
+### Keputusan pemilik 4–5 Des
+1. **STR: hapus semua klaim** sampai nomor asli dikonfirmasi (menggantikan tugas no. 17). Untuk mengembalikannya: isi `AHLI_GIZI.str`, kembalikan klaim, dan sesuaikan tes yang mengasersi `str === null` (`hero.test`, `tanya-ahli-gizi.test`, `review-claim.test`, `templates.test`).
+2. **Next tetap 16.4.1 untuk UAT, tidak lewat `next upgrade --agent=security`.** Rilis keamanan Next.js Sel 15 Des (8 high, 1 medium, 1 low) ditambal di jalur **16.5.x** (16.5.0 rilis 2 Des) → chore C-13 setelah 15 Des, deploy di luar jam sesi UAT. Celah 3 Nov (16.4.5, 7 medium) menyasar Cache Components/`use cache`, runtime Edge, dan self-hosting — grep 4 Des: tidak dipakai BINZI.
+3. Pengecualian audit GHSA-m6qr-m48x-3xhh (#171). Kedua entri `cross-spawn` dihapus bersama di C-12.
+4. Pesan 403 huruf kecil ("peran ahli gizi"), bukan "Ahli gizi" seperti di kartu.
+5. Script Turnstile gagal → "Coba lagi" tanpa muat ulang halaman.
+
+### Insiden git 4 Des (Claude chat)
+- 16.19 WIB Claude chat menjalankan `git switch -q main` di repo pemilik saat agent A9c-2 masih punya 18 berkas berubah. HEAD pindah ke `main` dengan berkas tetap berubah, dan `.git/index.lock` tertinggal karena bridge sandbox tidak bisa menghapus berkas (git menghapus lock-nya sendiri).
+- Pemulihan: lock dipindah, perubahan diselamatkan lewat stash, branch A9c-3 dibuat ulang dari `dc4ff12`. `stash@{0}` ("salinan A9c-2 akibat git switch Claude") masih ada → tugas no. 23.
+- Aturan sejak itu: Claude chat **tidak menjalankan git yang mengubah keadaan** di repo pemilik. Baca dengan `GIT_OPTIONAL_LOCKS=0`; tinjauan PR dari klon sendiri (`git fetch origin pull/N/head`).
+
+### Pelajaran 4–5 Des
+1. **Bridge tanpa izin hapus membuat setiap git penulis meninggalkan lock** — termasuk `switch`, `stash`, `commit`. Git penulis hanya oleh pemilik atau agent di terminalnya.
+2. **Perilaku pihak ketiga dicek ke dokumentasi sebelum ditulis di kartu** (lanjutan 2 Des no. 6). Teks A9c-3 tentang expired/timeout keliru; tertangkap saat meninjau prompt, bukan setelah kode.
+3. **Script pihak ketiga bisa diuji e2e tanpa kunci khusus** dengan `page.route` (abort atau stub), selama URL-nya tetap sehingga CSP tetap lolos.
+4. **`router.refresh()` saat offline = navigasi keras** ke halaman error. Jaga dengan probe sebelum refresh (A9c-1).
+5. **Gate audit menghitung per paket**, bukan per advisory.
+6. **Tinjau semua screenshot, bukan sebagian.** Agent A9c-4 hanya membuka 2 dari 12. Screenshot elemen di 360 tertutup header lengket dan skip-link (cara pengambilan, bukan bug): gulir elemen ke bawah header dan lepas fokus sebelum memotret.
+7. **Verifikasi Production menunggu deploy** (±3 menit setelah merge). Cek string baru di HTML/bundle dengan `fetch(…, {cache: "no-store"})` sebelum menilai.
+8. **Label UI dipakai di pesan lewat helper yang menyeragamkan huruf**, supaya mengganti satu label tidak ikut mengubah pesan peran lain.
+9. `SecurityFatalError` Next muncul di setiap sesi agent A9c-2/3/4; mengulang perintah lolos (pelajaran 19 Nov no. 6). Agent mengabaikan tawarannya dan mencatatnya, tanpa bertanya lagi.
+
+### Kandidat tes flaky (lulus saat diulang, sesi A9c)
+- `e2e/beranda.spec.ts:360` (axe saat animasi), `e2e/cms-media.spec.ts:80`, `src/components/cms/content-doc-form.test.tsx`. Bila muncul lagi di CI → kartu perapian.
+
+### Tugas pemilik (bukan kode)
+Tetap dari 22 Nov no. 1–8, 28 Nov no. 11, dan 2 Des no. 18–21. **No. 17 selesai** (keputusan: tanpa STR). Diperbarui:
+
+9. *(diperbarui)* **C-13 Next 16.5.x setelah rilis keamanan Sel 15 Des**: PR chore `next` + `eslint-config-next`, CI penuh, deploy di luar jam sesi UAT. Bukan lewat `next upgrade`.
+16. *(diperbarui)* **C-12 `cross-spawn` 7.1.2** antara Min 13 – Sab 19 Des; hapus **kedua** entri pengecualian. Terlewat → gate merah Sen 21 Des 07.00 WIB.
+
+Tambahan:
+
+22. **Rotasi token `gh`**: token sempat terlihat di keluaran `ps` sesi agent A9c-2. Agent tidak boleh menjalankan `ps` dengan opsi environment.
+23. **Bersihkan stash**: `git diff dc4ff12 stash@{0} --stat` (harus kosong) → `git stash drop`.
+24. **Uji jalur gagal Turnstile di Production** (Chrome laptop): `/masuk` → DevTools → Network → Request blocking `challenges.cloudflare.com` → muat ulang → Banner muncul; ketik email → matikan blocking → "Coba lagi" → widget muncul, email tetap.
+
+### Catatan untuk kartu berikutnya
+- **Gladi ulang singkat Sel 8 – Kam 10 Des di HP:** C5–C6; Turnstile (no. 18) dengan jam otomatis; beranda dan email selamat datang dengan akun peserta baru (no. 21); V-02 **paling akhir**, lalu jam kembali ke Atur Otomatis.
+- Setelah UAT: C-12 (13–19 Des), C-13 (≥ 15 Des), lalu putaran 2 (daftar lengkap di kartu A9c, no. 1–20).
+- Bawa pelajaran 2 Des no. 1–3 dan 5 Des no. 2, 3, 6, 7.
+
+## Pembaruan 2 Des 2026 — A9a di-merge, gladi UAT A9b (0 blocker, 6 mayor), email sungguhan aktif (baca setelah 5 Des, lalu 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
 
 Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya. Jadwal yang berlaku: kartu `docs/tasks/uat/A9c-perbaikan-temuan-gladi.md` ("Jadwal") di atas "Rencana UAT internal 11 Des" (19 Nov).
 
@@ -2284,8 +2376,8 @@ Rencana disetujui, dengan lima tambahan berikut (hasil tinjauan C-02/C-03, belum
 Saya sedang membangun BINZI (platform belajar gizi) dengan Next.js 16 +
 AI coding agent (Claude Code). Terlampir docs/STATUS.md dan
 docs/tasks/URUTAN-KERJA.md dari repo saya — baca keduanya sebagai konteks.
-Baca bagian "Pembaruan 30 Nov" di STATUS.md lebih dulu, lalu
-"Pembaruan 28 Nov", "Pembaruan 22 Nov (sore)", "Pembaruan 22 Nov",
+Baca bagian "Pembaruan 5 Des" di STATUS.md lebih dulu, lalu
+"Pembaruan 2 Des", "Pembaruan 1 Des", "Pembaruan 30 Nov", "Pembaruan 28 Nov", "Pembaruan 22 Nov (sore)", "Pembaruan 22 Nov",
 "Pembaruan 21 Nov", "Pembaruan 20 Nov", "Pembaruan 19 Nov",
 "Pembaruan 16 Nov", "Pembaruan 14 Nov", "Pembaruan 11 Nov",
 "Pembaruan 10 Nov", "Pembaruan 9 Nov", "Pembaruan 8 Nov", "Pembaruan 7 Nov",
@@ -2300,18 +2392,21 @@ folder): baca kode, kartu, desain, dan branch PR dari sana (minta akses
 folder bila belum terbaca). Sandbox chat tidak bisa memasang paket npm,
 jadi tes tidak bisa diulang di sandbox; verifikasi tampilan dan alur bisa
 lewat browser bawaan aplikasi desktop terhadap npm run dev di mesin saya.
-Posisi terakhir (30 Nov): A1–A7 (#142, #145, #148, #150, #153, #154,
-#156) dan A8 S5-06 pengguna CMS (#158, tanpa migrasi) di-merge;
-main = c99f0e1; migrasi terakhir 0002; baseline Vitest 156 / 1901
-(angka agent). Jadwal maju ±5 hari dari tabel 19 Nov; pembekuan fitur
-Sen 7 Des; UAT internal Jum 11 Des.
+Posisi terakhir (5 Des): A1–A8, B1, A9a, gladi A9b (2 Des) dan
+A9c-1 … A9c-4 (#170, #172, #173, #174) di-merge; enam temuan mayor gladi
+tertutup dan diverifikasi di Production; email sungguhan lewat
+mail.binzi.id aktif. main = 3aeb26d; migrasi terakhir 0002; Next 16.4.1.
+Pembekuan fitur Sen 7 Des; UAT internal Jum 11 Des.
 Berikutnya:
-- Tulis kartu A9 (stabilisasi + gladi UAT) terhadap main terbaru.
-- Keputusan pemilik: B1 (tugas no. 13), bump Next 16.4.5 (no. 9),
-  akun SUPER_ADMIN binzi-dev (no. 12), verifikasi manual S3-03 (no. 11).
-- Tugas pemilik lain: lihat "Tugas pemilik (bukan kode)" di 22 Nov,
-  22 Nov (sore), 28 Nov, dan 30 Nov.
-Gate audit main: 0 high/critical. Uji lokal selalu dengan npm run dev:db.
+- Gladi ulang singkat Sel 8 – Kam 10 Des di HP (STATUS 5 Des,
+  "Catatan untuk kartu berikutnya").
+- Tugas pemilik: lihat "Tugas pemilik (bukan kode)" di 5 Des dan 2 Des.
+- Setelah UAT: C-12 cross-spawn 7.1.2 (13–19 Des, tebing 21 Des 07.00
+  WIB), C-13 Next 16.5.x (setelah rilis keamanan 15 Des), putaran 2
+  (daftar di kartu A9c).
+Claude chat tidak menjalankan git yang mengubah keadaan di repo saya;
+baca dengan GIT_OPTIONAL_LOCKS=0, tinjau PR dari klon sendiri.
+Gate audit main: 1 excused (cross-spawn) / 0 blocking. Uji lokal selalu dengan npm run dev:db.
 Branch main diproteksi (wajib PR, check ci + e2e) — docs juga lewat PR.
 Setiap kartu ditinjau terhadap main sebelum sesinya; rencana agent ditinjau
 di chat; PR ditinjau dari branch-nya. Screenshot e2e diambil dengan

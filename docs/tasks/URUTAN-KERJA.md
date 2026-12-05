@@ -112,6 +112,8 @@ Tanggal mulai mengikuti soak 14 hari; tenggat mengikuti `expires` pengecualian a
 - [ ] 🤖 [C-09](chore/C-09-penyederhanaan-audit-dan-dependabot.md) — penyederhanaan audit & Dependabot · *putaran 2 (setelah UAT 11 Des) kecuali advisory memblokir PR; kartu ditinjau ulang terhadap `main` sebelum sesi*
 - [ ] 🤖 C-10 — migrasi video YouTube → R2 + pembersihan *(kartu belum ditulis; runbook di [rencana video](../decisions/video-sumber.md) bagian 9)* · *setelah S1-05; wajib sebelum peserta penelitian atau publik memakai BINZI*
 - [x] 👤 C-11 — hapus 4 pengecualian audit yang tidak lagi dipakai · *✅ PR #142 (19 Nov); patch dari Claude chat, tanpa sesi agent*
+- [ ] 🤖 C-12 — `cross-spawn` 7.1.2 + hapus kedua pengecualian (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh) · *Min 13 – Sab 19 Des (soak 14 hari); tebing gate Sen 21 Des 07.00 WIB (STATUS 1 Des dan 5 Des)*
+- [ ] 🤖 C-13 — Next 16.5.x (`next` + `eslint-config-next`) setelah rilis keamanan Sel 15 Des · *bukan lewat `next upgrade`; deploy di luar jam sesi UAT (STATUS 5 Des, tugas pemilik no. 9)*
 
 Prasyarat Sprint 1 (tanpa tanggal tetap — sebelum S1-01, tanpa branch kartu lain yang terbuka):
 
@@ -162,7 +164,7 @@ Jadwal dan keputusannya di `STATUS.md` (bagian "Pembaruan 3 Nov", "Pembaruan 8 N
 
 ## Jalur UAT internal 11 Des — rencana 19 Nov
 
-Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 1 Des". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
+Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 5 Des". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
 
 **A. Wajib untuk UAT 11 Des** (urutan pengerjaan)
 
@@ -174,7 +176,7 @@ Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", b
 - [x] 🤖 **A6** · [S5-05](sprint-5/S5-05-profil-dasar.md) — profil dasar `/profil` (9c): ubah nama, ubah password, logout semua perangkat · *✅ PR #154 (22 Nov, tiga putaran tinjauan)*
 - [x] 🤖 **A7** · [S3-03](sprint-3/S3-03-lapor-gangguan-dan-reset-attempt.md) — lapor gangguan quiz (7i, 7l) + `/cms/reset-attempt` (26a–26c) · *✅ PR #156 (28 Nov, satu putaran tinjauan + satu perbaikan copy); migrasi `0002` binzi-dev ✓; perapian putaran 2 di STATUS 28 Nov*
 - [x] 🤖 **A8** · [S5-06](sprint-5/S5-06-pengguna-cms.md) — pengguna CMS `/cms/pengguna` (25a–25d): daftar + cari + saringan, detail progres & nilai, nonaktifkan + gerbang masuk akun nonaktif, ubah peran (Super admin), riwayat admin · *✅ PR #158 (30 Nov, satu putaran perbaikan, tanpa migrasi); verifikasi manual 1–6 ✓; perapian putaran 2 di STATUS 30 Nov*
-- [ ] 🤖👤 **A9** — stabilisasi + gladi UAT: cek 360/768/1280, checklist §12.6, skenario UAT dijalankan sekali penuh · *A9a ✅ PR #167 (2 Des) · A9b gladi ✅ 2 Des (0 blocker, 6 mayor) · A9c [kartu](uat/A9c-perbaikan-temuan-gladi.md): A9c-1 … A9c-4 sebelum Sen 7 Des, E-1 email ✅ 2 Des*
+- [ ] 🤖👤 **A9** — stabilisasi + gladi UAT: cek 360/768/1280, checklist §12.6, skenario UAT dijalankan sekali penuh · *A9a ✅ PR #167 (2 Des) · A9b gladi ✅ 2 Des (0 blocker, 6 mayor) · A9c [kartu](uat/A9c-perbaikan-temuan-gladi.md) ✅: A9c-1 #170, A9c-2 #172, A9c-3 #173, A9c-4 #174 (3–5 Des), E-1 email ✅ 2 Des; verifikasi Production ✓ kecuali jalur gagal Turnstile · sisa: gladi ulang singkat Sel 8 – Kam 10 Des (STATUS 5 Des)*
 - [ ] 👤 **UAT internal putaran 1** · *Jum 11 Des*
 
 | Minggu | Kartu | Titik cek |
@@ -187,7 +189,7 @@ Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", b
 **B. Cadangan** — hanya bila A selesai lebih cepat; urutannya tetap:
 
 - [x] 🤖 **B1** · [S1-06](sprint-1/S1-06-media-library-dan-sampul.md) — media library + sampul kursus (24a–24d) · *✅ PR #164 (1 Des, satu hari); gambar di isi editor → S1-07b*
-- [ ] 🤖 **B2** · S6-03 — preview materi 1 tanpa login (7c) · *±1 hari*
+- [ ] ~~🤖 **B2** · S6-03 — preview materi 1 tanpa login (7c)~~ · *tidak dibangun untuk UAT (keputusan 2 Des no. 2); copy beranda disesuaikan di A9c-4*
 - [ ] 🤖 **B3** · S5-07 — ulangi kursus (7k, 16a) · *±2 hari*
 - [ ] 🤖 **B4** · S5-08 — hapus akun + unduh data (9e) · *±2 hari*
 - [ ] 🤖 **B5** · S6-04 — filter katalog level & durasi · *±½ hari*
