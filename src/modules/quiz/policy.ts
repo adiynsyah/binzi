@@ -7,6 +7,7 @@
 import type { UserRole } from "@/lib/rbac";
 import { roleAtLeast } from "@/lib/rbac";
 import { ForbiddenError } from "@/lib/errors";
+import { roleRequiredMessage } from "@/modules/user/schema";
 
 /** Minimal caller identity (same shape as the course module's Actor). */
 export type Actor = {
@@ -21,6 +22,6 @@ export type Actor = {
  */
 export function assertCanManageQuizzes(actor: Actor): void {
   if (!roleAtLeast(actor.role, "EDITOR")) {
-    throw new ForbiddenError("Aksi ini memerlukan peran editor");
+    throw new ForbiddenError(roleRequiredMessage("EDITOR"));
   }
 }

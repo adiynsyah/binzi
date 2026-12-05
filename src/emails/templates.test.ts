@@ -163,7 +163,7 @@ describe("reset password email (15a)", () => {
 });
 
 describe("welcome email (15a)", () => {
-  it("carries the three-facts list and the preference line", () => {
+  it("carries the three-facts list (no reminder-setting promise)", () => {
     const { subject, html } = welcomeEmail({
       recipientEmail: "rina@example.com",
       userName: "Rina Kurnia",
@@ -177,8 +177,11 @@ describe("welcome email (15a)", () => {
     expect(html).toMatch(/01 &middot;<\/strong> Setiap quiz hanya/);
     expect(html).toMatch(/02 &middot;<\/strong>/);
     expect(html).toMatch(/03 &middot;<\/strong>/);
+    // No promise of a setting that does not exist, no unconfirmed STR claim.
+    expect(html).not.toContain("pengingat belajar");
+    expect(html).not.toContain("ber-STR");
     expect(html).toContain(
-      "Tidak ingin menerima pengingat belajar? Atur di Profil &amp; pengaturan",
+      "Materi ditinjau ahli gizi; untuk kondisi pribadi tetap periksakan ke tenaga kesehatan.",
     );
   });
 

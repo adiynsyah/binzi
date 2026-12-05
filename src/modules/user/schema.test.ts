@@ -14,6 +14,7 @@ import {
   getUserInput,
   listUsersQuery,
   reasonField,
+  roleRequiredMessage,
   setStatusInput,
   updateNameInput,
   updateProfileInput,
@@ -232,6 +233,21 @@ describe("reasonField + admin action contracts", () => {
     );
     expect(setStatusInput.safeParse({ status: "DELETED", reason }).success).toBe(
       false,
+    );
+  });
+});
+
+describe("roleRequiredMessage", () => {
+  it("is lower-cased; only EDITOR reads ahli gizi", () => {
+    expect(roleRequiredMessage("EDITOR")).toBe(
+      "Aksi ini memerlukan peran ahli gizi",
+    );
+    expect(roleRequiredMessage("MEMBER")).toBe(
+      "Aksi ini memerlukan peran member",
+    );
+    expect(roleRequiredMessage("ADMIN")).toBe("Aksi ini memerlukan peran admin");
+    expect(roleRequiredMessage("SUPER_ADMIN")).toBe(
+      "Aksi ini memerlukan peran super admin",
     );
   });
 });

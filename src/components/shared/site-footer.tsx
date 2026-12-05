@@ -94,7 +94,7 @@ export function SiteFooter() {
                 className="size-1.5 rounded-pill bg-success"
               />
               <span className="text-[13.5px] font-bold text-surface">
-                Ditinjau ahli gizi ber-STR aktif
+                Materi ditinjau ahli gizi
               </span>
             </p>
           </div>

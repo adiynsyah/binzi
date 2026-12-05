@@ -21,8 +21,7 @@ export function CtaPenutup() {
             Mulai dari satu materi hari ini
           </h2>
           <p className="mt-2.5 max-w-[52ch] text-[15px] leading-[1.6] text-ink-surface text-pretty sm:text-[16.5px]">
-            Empat menit menonton, satu quiz singkat. Tidak perlu akun untuk
-            materi pertama.
+            Empat menit menonton, satu quiz singkat. Daftar gratis untuk mulai.
           </p>
         </div>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">

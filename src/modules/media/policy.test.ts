@@ -24,7 +24,10 @@ describe("assertCanUseMedia (list, detail, upload, pick)", () => {
     expect(() => assertCanUseMedia(actor)).not.toThrow();
   });
 
-  it("MEMBER → 403", () => {
+  it("MEMBER → 403 naming the role ahli gizi", () => {
+    expect(() => assertCanUseMedia(member)).toThrow(
+      "Aksi ini memerlukan peran ahli gizi",
+    );
     expect(() => assertCanUseMedia(member)).toThrow(ForbiddenError);
   });
 });

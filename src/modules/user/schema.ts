@@ -57,6 +57,12 @@ export const USER_ROLE_LABELS: Record<UserRoleValue, string> = {
   SUPER_ADMIN: "Super admin",
 };
 
+/** 403 message for a missing role. Lower-cased so only EDITOR changes
+ *  wording ("ahli gizi"); admin/member stay as the hardcoded messages. */
+export function roleRequiredMessage(role: UserRoleValue): string {
+  return `Aksi ini memerlukan peran ${USER_ROLE_LABELS[role].toLowerCase()}`;
+}
+
 /** One line per role in the change-role dialog (25c copy). */
 export const USER_ROLE_DESCRIPTIONS: Record<UserRoleValue, string> = {
   MEMBER: "Belajar, mengerjakan quiz, melihat Nilai Saya.",

@@ -7,13 +7,13 @@ import { PageContainer } from "@/components/shared/page-container";
 
 import { HeroIllustration } from "../hero-illustration/hero-illustration";
 import { IllustrationFrame } from "../hero-illustration/illustration-frame";
-import { AHLI_GIZI, STATISTIK_HERO, SUBJUDUL_HERO } from "./beranda-content";
+import { AHLI_GIZI, SUBJUDUL_HERO } from "./beranda-content";
 
 /*
  * Hero (card S6-01 §2): copy from 1a at every width (Q37), visual =
  * illustration 6a mounted like 6b. Server component — no DB, no session,
  * the page stays static (○). One-column below 1024 (1t/1d) with the
- * illustration under the stats; two columns from lg with the illustration
+ * illustration under the reviewer row; two columns from lg with the illustration
  * column fixed at the scaled 560×404 (6b).
  *
  * Weight note: the design's 800 headings render as Lato 900 (TOKENS.md);
@@ -59,24 +59,11 @@ export function Hero() {
               Seluruh materi ditinjau{" "}
               <strong className="font-bold text-text">{AHLI_GIZI.nama}</strong>
               <br />
-              {AHLI_GIZI.kredensial} · STR {AHLI_GIZI.str}
+              {AHLI_GIZI.str
+                ? `${AHLI_GIZI.kredensial} · STR ${AHLI_GIZI.str}`
+                : AHLI_GIZI.kredensial}
             </p>
           </div>
-          {/* Stats as a plain list: a <dl> with an sr-only <dt> made screen
-              readers announce every label twice ("kursus terkurasi, 3,
-              kursus terkurasi"). Number-then-label reads once. */}
-          <ul className="mt-10 flex gap-9 border-t border-border-soft pt-6">
-            {STATISTIK_HERO.map((stat) => (
-              <li key={stat.label}>
-                <div className="font-mono text-[26px] font-medium leading-none text-text sm:text-[34px]">
-                  {stat.angka}
-                </div>
-                <div className="mt-1.5 text-[13px] text-text-muted sm:text-[13.5px]">
-                  {stat.label}
-                </div>
-              </li>
-            ))}
-          </ul>
         </div>
         <div className="flex justify-center lg:justify-start">
           {/* The artwork travels as children so HeroIllustration stays a

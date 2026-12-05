@@ -16,10 +16,11 @@
 // depends on data that can change between render and click.
 import { ForbiddenError } from "@/lib/errors";
 import { roleAtLeast, type UserRole } from "@/lib/rbac";
+import { roleRequiredMessage } from "@/modules/user/schema";
 
 export type MediaActor = { id: string; role: UserRole };
 
-export const MEDIA_FORBIDDEN_MESSAGE = "Aksi ini memerlukan peran editor";
+export const MEDIA_FORBIDDEN_MESSAGE = roleRequiredMessage("EDITOR");
 export const NOT_OWNER_MESSAGE =
   "Hanya pengunggah atau admin yang bisa mengubah aset ini.";
 
