@@ -6,6 +6,7 @@
 | **Bergantung pada** | `main` `e4c2614` (#168 skenario UAT). Gladi A9b selesai 2 Des |
 | **Target** | Semua butir di `main` **sebelum Sen 7 Des** (pembekuan fitur). Paling lambat Rab 9 Des sebagai perbaikan, bukan fitur (A9 keputusan 1). UAT putaran 1 **Jum 11 Des** |
 | **Branch** | `uat/a9c-1-timer-server`, `uat/a9c-2-status-quiz-berjalan`, `uat/a9c-3-turnstile-gagal`, `uat/a9c-4-copy-beranda` |
+| **Status 5 Des** | ✅ A9c-1 #170 (3 Des) · A9c-2 #172 · A9c-3 #173 (4 Des) · A9c-4 #174 (5 Des) · E-1 ✅ 2 Des. Diverifikasi di Production; sisa: jalur gagal Turnstile (STATUS 5 Des, tugas no. 18 dan 24) |
 
 > **Ditulis 2 Des 2026** di Claude chat terhadap `main` `e4c2614`, dari gladi A9b di Production (`binzi.vercel.app`) hari yang sama: AG, Admin, Super admin di Chrome laptop; peserta di iPhone pemilik (Safari, 5G). Tabel temuan lengkap ada di STATUS "Pembaruan 2 Des".
 >
@@ -78,6 +79,8 @@ Peserta UAT tidak bisa kehilangan kesempatan quiz karena jam HP; status quiz yan
 
 **Penyebab.** `src/components/shared/auth/turnstile-widget.tsx` ±L92–97: `error-callback` dan kegagalan memuat script hanya memanggil `onExpire` (token dikosongkan). Tidak ada pesan, tidak ada `turnstile.reset()`. Satu widget dipakai empat form (masuk, daftar, lupa password, kirim ulang verifikasi).
 
+> **Dikoreksi 5 Des** (setelah dicek ke dokumentasi Turnstile, sebelum agent mulai): butir 1–3 asli menulis `timeout-callback` → Banner, `expired-callback` → reset otomatis, dan script gagal → "Muat ulang halaman". Yang dibangun di #173: `expired` dan `timeout` hanya mengosongkan token (Turnstile me-refresh sendiri, `refresh-expired`/`refresh-timeout` = `auto`); script gagal → "Coba lagi" yang memuat ulang script tanpa memuat ulang halaman. Teks asli di bawah dibiarkan sebagai catatan.
+
 **Perubahan.**
 1. `error-callback(code)` dan `timeout-callback`: tampilkan Banner `role="alert"` di bawah widget, usulan copy **"Verifikasi keamanan gagal. Pastikan jam HP diatur otomatis dan koneksi stabil, lalu coba lagi."** + tombol **"Coba lagi"** → `turnstile.reset(widgetId)` + kode kecil "Kode: {code}" untuk dukungan.
 2. Script gagal dimuat → pesan yang sama + tombol **"Muat ulang halaman"**.
@@ -98,9 +101,10 @@ Peserta UAT tidak bisa kehilangan kesempatan quiz karena jam HP; status quiz yan
 
 1. **Janji pratinjau tanpa akun** (keputusan 3): `src/components/public/beranda/cara-kerjanya.tsx:13` ("Materi pertama bisa ditonton dulu tanpa akun…") dan `cta-penutup.tsx:24` ("Tidak perlu akun untuk materi pertama"). Usulan copy: langkah 01 **"Pilih kursus. Lihat isi kursus, lalu daftar gratis untuk mulai belajar."**; CTA penutup **"Empat menit menonton, satu quiz singkat. Daftar gratis untuk mulai."** `src/app/(dev)/dev/ui/demos.tsx:246` ikut diselaraskan.
 2. **Angka kursus tetap.** `beranda-content.ts:32` "3 kursus terkurasi" dan `cara-kerjanya.tsx:13` "Tiga kursus tersedia", padahal Production 1 kursus (`/kursus`: "1 kursus tersedia"). Pakai jumlah kursus terbit dari query yang sama dengan katalog (`course-catalog.tsx:111`), atau hapus angkanya bila beranda harus statis; usulkan di rencana.
-3. **Istilah "editor" di layar publik/API → "ahli gizi".** `src/components/shared/auth/auth-panels.tsx:260` ("Akun admin & editor otomatis keluar setelah 8 jam" → "Akun admin & ahli gizi…"); pesan `ForbiddenError` "Aksi ini memerlukan peran editor" di `src/modules/{course,quiz,lesson}/policy.ts` → "Aksi ini memerlukan peran Ahli gizi". Sesuaikan tes yang mengasersi pesan lama.
+3. **Istilah "editor" di layar publik/API → "ahli gizi".** `src/components/shared/auth/auth-panels.tsx:260` ("Akun admin & editor otomatis keluar setelah 8 jam" → "Akun admin & ahli gizi…"); pesan `ForbiddenError` "Aksi ini memerlukan peran editor" di `src/modules/{course,quiz,lesson}/policy.ts` → "Aksi ini memerlukan peran Ahli gizi". Sesuaikan tes yang mengasersi pesan lama. *(#174: lewat helper `roleRequiredMessage()` dengan huruf kecil — "peran ahli gizi" — supaya pesan peran lain tidak berubah; ikut `media/policy.ts`, `rbac.ts`, `user/policy.ts`.)*
 4. **STR contoh** `beranda-content.ts:17` "1234 5678 9012 3456" (DUMMY, PRD §14.9), tampil di `hero.tsx:62` dan `tanya-ahli-gizi.tsx:70`, sementara `auth-panels.tsx` dan `site-footer.tsx` mengklaim "ditinjau ahli gizi ber-STR aktif".
    - **Pemilik:** kirim STR asli ahli gizi peninjau (dengan izin beliau) dan konfirmasi STR-nya aktif, **sebelum Sab 5 Des**.
+   - **Keputusan pemilik 4 Des: semua klaim STR dihapus** sampai nomor asli dikonfirmasi (#174: `str = null`, klaim → "Materi ditinjau ahli gizi").
    - **Agent:** jadikan `str` nullable; baris "STR …" hanya dirender bila ada nilai. Bila pemilik belum mengirim, PR menyetel `null` (baris STR hilang; nama + kredensial tetap). Klaim "ber-STR aktif" di panel login/footer tetap hanya setelah pemilik mengonfirmasi; tanpa konfirmasi diganti "Materi ditinjau ahli gizi".
 
 5. **Email selamat datang** (`src/emails/welcome.ts`, terlihat di Gmail 2 Des setelah E-1 aktif):
@@ -140,8 +144,8 @@ Kode sudah siap: `src/lib/mail.ts` punya transport Resend; `src/config/env.serve
 - Pekerjaan di luar butir → berhenti dan tanyakan.
 
 ## Selesai jika
-- [ ] A9c-1 … A9c-4 di-merge; CI hijau; uji mutasi tercatat di PR.
-- [ ] Verifikasi Production oleh pemilik + Claude chat: V-02 diulang (jam HP dimajukan di tengah quiz → tidak terkumpul, sisa waktu benar setelah kembali); progres kursus saat quiz berjalan; Turnstile gagal → Banner + "Coba lagi"; beranda tanpa janji pratinjau, tanpa STR dummy.
+- [x] A9c-1 … A9c-4 di-merge; CI hijau; uji mutasi tercatat di PR. ✓ #170, #172, #173, #174.
+- [ ] Verifikasi Production oleh pemilik + Claude chat *(5 Des: V-02 di iPhone ✓, progres kursus ✓, beranda + panel auth ✓, Turnstile jalur normal ✓; **tersisa** jalur gagal Turnstile — DevTools + HP)*: V-02 diulang (jam HP dimajukan di tengah quiz → tidak terkumpul, sisa waktu benar setelah kembali); progres kursus saat quiz berjalan; Turnstile gagal → Banner + "Coba lagi"; beranda tanpa janji pratinjau, tanpa STR dummy.
 - [x] E-1 selesai (email sampai ke Gmail) **atau** cadangan Sen 7 dijalankan dan dicatat. ✓ 2 Des: verifikasi, selamat datang, atur ulang password + masuk dengan password baru (`+uat-p5`).
 
 ## Jadwal
@@ -166,3 +170,16 @@ Kode sudah siap: `src/lib/mail.ts` punya transport Resend; `src/config/env.serve
 8. Footer semua email (`src/emails/layout.ts:108`): "Kebijakan Privasi · Syarat & Ketentuan" berupa teks biasa, bukan tautan ke `/kebijakan-privasi` dan halaman syarat.
 9. Halaman `/daftar/verifikasi` tanpa header/logo dan menempel kiri di 1280 — cocokkan dengan desain.
 10. H-03 sisa: situs ke `binzi.id`, redirect URI Google, hostname Turnstile, `BETTER_AUTH_URL`.
+
+*Tambahan dari tinjauan A9c (5 Des):*
+
+11. **Klaim copy harus benar sebelum rilis publik:** "Video singkat 3–5 menit" (hero, cara kerjanya) dan "Empat menit menonton" (CTA) — kursus [DEMO] berisi materi 01:10 dan 03:01; "setiap materi diverifikasi ahli gizi sebelum tayang" (hero) dan "Materi ditinjau ahli gizi" (footer, panel auth) — kursus [DEMO] belum ditinjau. Wajar untuk UAT internal karena label [DEMO].
+12. STR asli (bila dikonfirmasi): isi `AHLI_GIZI.str`, kembalikan klaim, sesuaikan tes yang mengasersi `str === null`; uji kedua cabang render (ada / tidak ada STR), bukan nilai konfigurasinya.
+13. Footer mengulang klaim dua kali ("…ditinjau ahli gizi sebelum tayang" + "Materi ditinjau ahli gizi") — rapikan.
+14. A9c-1: navigasi soal masih bisa diklik saat "Memeriksa sisa waktu…"; pertimbangkan penanda *pending resync* agar resinkron yang tertahan offline dijalankan sekali saat `online`.
+15. A9c-3: script Turnstile yang menggantung atau "termuat" tanpa `window.turnstile` (mis. portal Wi-Fi publik) tidak memunculkan Banner — beri batas waktu dan anggap gagal.
+16. A9c-3: tanda memuat saat "Coba lagi" setelah script gagal (bila gagal lagi, tampilan tidak berubah); hitung request ulang di e2e (a); celah kosong ±44 px di atas Banner saat script gagal.
+17. Kandidat tes flaky: `e2e/beranda.spec.ts:360` (axe saat animasi), `e2e/cms-media.spec.ts:80`, `src/components/cms/content-doc-form.test.tsx`.
+18. Screenshot e2e elemen di 360: gulir elemen ke bawah header lengket dan lepas fokus (skip-link) sebelum memotret.
+19. C-12 `cross-spawn` 7.1.2 (Min 13 – Sab 19 Des; tebing gate Sen 21 Des 07.00 WIB).
+20. C-13 Next 16.5.x setelah rilis keamanan Sel 15 Des (8 high); bukan lewat `next upgrade`.
