@@ -82,7 +82,7 @@ Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya.
 Tetap dari 22 Nov no. 1–8, 28 Nov no. 11, dan 2 Des no. 18–21. **No. 17 selesai** (keputusan: tanpa STR). Diperbarui:
 
 9. *(diperbarui)* **C-13 Next 16.5.x setelah rilis keamanan Sel 15 Des**: PR chore `next` + `eslint-config-next`, CI penuh, deploy di luar jam sesi UAT. Bukan lewat `next upgrade`.
-16. *(diperbarui)* **C-12 `cross-spawn` 7.1.2** antara Min 13 – Sab 19 Des; hapus **kedua** entri pengecualian. Terlewat → gate merah Sen 21 Des 07.00 WIB.
+16. *(diperbarui)* **C-12 `cross-spawn` 7.1.2** antara Min 13 – Sab 19 Des; hapus **ketiga** entri pengecualian `cross-spawn` (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, dan GHSA-w3gc-668g-rf8f dari #176, 5 Des). Terlewat → gate merah Sen 21 Des 07.00 WIB.
 
 Tambahan:
 
