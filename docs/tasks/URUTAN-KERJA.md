@@ -112,7 +112,7 @@ Tanggal mulai mengikuti soak 14 hari; tenggat mengikuti `expires` pengecualian a
 - [ ] 🤖 [C-09](chore/C-09-penyederhanaan-audit-dan-dependabot.md) — penyederhanaan audit & Dependabot · *putaran 2 (setelah UAT 11 Des) kecuali advisory memblokir PR; kartu ditinjau ulang terhadap `main` sebelum sesi*
 - [ ] 🤖 C-10 — migrasi video YouTube → R2 + pembersihan *(kartu belum ditulis; runbook di [rencana video](../decisions/video-sumber.md) bagian 9)* · *setelah S1-05; wajib sebelum peserta penelitian atau publik memakai BINZI*
 - [x] 👤 C-11 — hapus 4 pengecualian audit yang tidak lagi dipakai · *✅ PR #142 (19 Nov); patch dari Claude chat, tanpa sesi agent*
-- [ ] 🤖 C-12 — `cross-spawn` 7.1.2 + hapus kedua pengecualian (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh) · *Min 13 – Sab 19 Des (soak 14 hari); tebing gate Sen 21 Des 07.00 WIB (STATUS 1 Des dan 5 Des)*
+- [ ] 🤖 C-12 — `cross-spawn` 7.1.2 + hapus ketiga pengecualian (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f #176) · *Min 13 – Sab 19 Des (soak 14 hari); tebing gate Sen 21 Des 07.00 WIB (STATUS 1 Des dan 5 Des)*
 - [ ] 🤖 C-13 — Next 16.5.x (`next` + `eslint-config-next`) setelah rilis keamanan Sel 15 Des · *bukan lewat `next upgrade`; deploy di luar jam sesi UAT (STATUS 5 Des, tugas pemilik no. 9)*
 
 Prasyarat Sprint 1 (tanpa tanggal tetap — sebelum S1-01, tanpa branch kartu lain yang terbuka):
