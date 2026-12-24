@@ -303,7 +303,7 @@ describe("CourseProgress — ringkasan (8c kanan)", () => {
 
     expect(
       screen.getByText(
-        "Nilai di bawah batas lulus tidak mengunci apa pun — materi tetap tercatat selesai dan Anda boleh lanjut. Nilai itu permanen karena quiz hanya sekali.",
+        "Nilai di bawah batas lulus tidak mengunci apa pun — materi tetap tercatat selesai dan Anda boleh lanjut. Nilai itu tidak bisa diubah di siklus ini karena quiz hanya sekali.",
       ),
     ).toBeTruthy();
   });

@@ -398,8 +398,8 @@ function Ringkasan({
         <div className="rounded-card border border-border bg-surface-2 p-5">
           <p className="text-sm text-text-muted">
             Nilai di bawah batas lulus tidak mengunci apa pun — materi tetap
-            tercatat selesai dan Anda boleh lanjut. Nilai itu permanen
-            karena quiz hanya sekali.
+            tercatat selesai dan Anda boleh lanjut. Nilai itu tidak bisa
+            diubah di siklus ini karena quiz hanya sekali.
           </p>
         </div>
       ) : null}
