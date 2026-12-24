@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "id": "GHSA-q747-mqgr-4gh7",
+    "package": "better-auth",
+    "reason": "High (CVSS 8.1): phone numbers can be claimed before they are verified (better-auth >=0.4.12-beta.7 <1.7.16). Affects the phone-number sign-in feature only; BINZI signs in with email/password and Google and does not use phone numbers (no phoneNumber usage in src/). Lockfile pins 1.7.7. Fixed in 1.7.16; target 1.7.30 (2026-12-07, past the 14-day soak) in a dedicated chore C-14 with changelog review and full e2e, then remove this entry.",
+    "soakUntil": "2026-12-29",
+    "expires": "2027-01-05"
+  },
+  {
+    "id": "GHSA-wp8c-jm64-5g84",
+    "package": "parse5",
+    "reason": "High (CVSS 7.5): denial of service through incorrect low-surrogate pairing (parse5 >=7.0.0 <8.1.1). Lockfile 8.0.1 is reached only through jsdom, a devDependency used by vitest; not bundled and not used in production. Fixed in 8.1.1 (2026-11-07, past the 14-day soak); update the lockfile with --before in chore C-14, then remove this entry.",
+    "soakUntil": "2026-12-29",
+    "expires": "2027-01-05"
+  }
+]
