@@ -21,6 +21,7 @@ import { db } from "@/db";
 import {
   auditLogs,
   courses,
+  enrollments,
   lessons,
   quizAnswers,
   quizAttemptReports,
@@ -109,11 +110,14 @@ export async function selectPublishedLessonBySlugs(
   return rows[0];
 }
 
-/** Every attempt of the actor on this quiz (live AND reset rows), newest
- *  attempt number first. Ownership in the WHERE. */
+/** Every attempt of the actor on this quiz (live AND reset rows) in the
+ *  RUNNING course cycle (card S5-07 — an earlier cycle's attempt is
+ *  history, never the one the report page talks about), newest attempt
+ *  number first. Ownership in the WHERE. */
 export async function selectActorQuizAttempts(
   quizId: string,
   actorId: string,
+  cycle: number,
 ): Promise<ParticipantAttemptRow[]> {
   return db
     .select({
@@ -129,7 +133,11 @@ export async function selectActorQuizAttempts(
     })
     .from(quizAttempts)
     .where(
-      and(eq(quizAttempts.quizId, quizId), eq(quizAttempts.userId, actorId)),
+      and(
+        eq(quizAttempts.quizId, quizId),
+        eq(quizAttempts.userId, actorId),
+        eq(quizAttempts.cycle, cycle),
+      ),
     )
     .orderBy(desc(quizAttempts.attemptNumber));
 }
@@ -185,6 +193,8 @@ export async function lockOwnedAttempt(
       id: string;
       quizId: string;
       userId: string;
+      enrollmentId: string;
+      cycle: number;
       status: AttemptStatus;
       resetAt: Date | null;
     }
@@ -195,6 +205,8 @@ export async function lockOwnedAttempt(
       id: quizAttempts.id,
       quizId: quizAttempts.quizId,
       userId: quizAttempts.userId,
+      enrollmentId: quizAttempts.enrollmentId,
+      cycle: quizAttempts.cycle,
       status: quizAttempts.status,
       resetAt: quizAttempts.resetAt,
     })
@@ -207,11 +219,13 @@ export async function lockOwnedAttempt(
   return rows[0];
 }
 
-/** Decision 4: does this user's quiz already have a reset row? */
+/** Decision 4 — PER COURSE CYCLE since card S5-07 (owner P3): does this
+ *  user's quiz already have a reset row in this cycle? */
 export async function quizHasResetRow(
   executor: DbOrTx,
   quizId: string,
   userId: string,
+  cycle: number,
 ): Promise<boolean> {
   const rows = await executor
     .select({ id: quizAttempts.id })
@@ -220,6 +234,7 @@ export async function quizHasResetRow(
       and(
         eq(quizAttempts.quizId, quizId),
         eq(quizAttempts.userId, userId),
+        eq(quizAttempts.cycle, cycle),
         sql`${quizAttempts.resetAt} is not null`,
       ),
     )
@@ -417,6 +432,8 @@ export async function lockAttemptForReset(
       id: string;
       quizId: string;
       userId: string;
+      enrollmentId: string;
+      cycle: number;
       status: AttemptStatus;
       scorePercent: string | null;
       isPassed: boolean | null;
@@ -430,6 +447,8 @@ export async function lockAttemptForReset(
       id: quizAttempts.id,
       quizId: quizAttempts.quizId,
       userId: quizAttempts.userId,
+      enrollmentId: quizAttempts.enrollmentId,
+      cycle: quizAttempts.cycle,
       status: quizAttempts.status,
       scorePercent: quizAttempts.scorePercent,
       isPassed: quizAttempts.isPassed,
@@ -465,11 +484,13 @@ export async function selectQuizScope(
 }
 
 /** Decision 3: does the course's Final have a LIVE attempt of this user
- *  (any status)? */
+ *  (any status) in the given course cycle? Card S5-07: an earlier cycle's
+ *  Final is history and must not block a reset in the running cycle. */
 export async function liveFinalAttemptExists(
   tx: DbTx,
   courseId: string,
   userId: string,
+  cycle: number,
 ): Promise<boolean> {
   const rows = await tx
     .select({ id: quizAttempts.id })
@@ -479,11 +500,35 @@ export async function liveFinalAttemptExists(
       and(
         eq(courses.id, courseId),
         eq(quizAttempts.userId, userId),
+        eq(quizAttempts.cycle, cycle),
         sql`${quizAttempts.resetAt} is null`,
       ),
     )
     .limit(1);
   return rows.length === 1;
+}
+
+/**
+ * Card S5-07 (owner correction 1): the attempt's enrollment row, LOCKED —
+ * FOR UPDATE on the staff reset path (it writes the enrollment / lesson
+ * progress next), FOR SHARE on the participant report path. The returned
+ * reset_count is the value AFTER any concurrent course reset committed (a
+ * reset holds this row FOR UPDATE until commit), so "attempt of an
+ * earlier cycle" is decided on the row the lock protects — never on a
+ * value read before waiting.
+ */
+export async function lockAttemptEnrollment(
+  tx: DbTx,
+  enrollmentId: string,
+  mode: "update" | "share",
+): Promise<{ resetCount: number } | undefined> {
+  const rows = await tx
+    .select({ resetCount: enrollments.resetCount })
+    .from(enrollments)
+    .where(eq(enrollments.id, enrollmentId))
+    .limit(1)
+    .for(mode);
+  return rows[0];
 }
 
 /** Decision 2's attempt write: reset_* filled; status from the locked row
@@ -570,7 +615,8 @@ export async function selectUserByEmail(
   return rows[0];
 }
 
-/** Every attempt of the user (live AND reset) with its quiz context. */
+/** Every attempt of the user (live AND reset) of the running cycle, with
+ *  its quiz context. */
 export async function selectUserAttempts(
   userId: string,
 ): Promise<ManualAttemptRow[]> {
@@ -582,6 +628,15 @@ export async function selectUserAttempts(
       resetAt: quizAttempts.resetAt,
     })
     .from(quizAttempts)
+    // Card S5-07: only the RUNNING cycle's attempts are offered for a
+    // manual reset — an earlier cycle's attempt is history.
+    .innerJoin(
+      enrollments,
+      and(
+        eq(enrollments.id, quizAttempts.enrollmentId),
+        sql`${quizAttempts.cycle} = ${enrollments.resetCount} + 1`,
+      ),
+    )
     .innerJoin(quizzes, eq(quizzes.id, quizAttempts.quizId))
     .leftJoin(lessons, eq(lessons.quizId, quizzes.id))
     .leftJoin(lessonCourse, eq(lessonCourse.id, lessons.courseId))

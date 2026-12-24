@@ -69,6 +69,8 @@ function progresDto(
     gradedLessonCount: 4,
     hasFailedLesson: false,
     finalScorePercent: null,
+    cycle: 1,
+    restart: null,
     ...overrides,
   };
 }

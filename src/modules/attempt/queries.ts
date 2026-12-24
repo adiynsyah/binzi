@@ -10,7 +10,7 @@
 // attempt lookup — anti-IDOR in two layers, PRD §12.6 V-05).
 import "server-only";
 
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 
 import type { Db } from "@/db/client";
 import { db } from "@/db";
@@ -133,12 +133,16 @@ export async function selectQuizOptions(
 /**
  * The actor's LIVE attempt of the quiz (reset_at IS NULL, card §1): the
  * current one, or the finalized one the page shows results for. Never
- * returns an admin-reset row (QZ-19 resets are history, not state).
+ * returns an admin-reset row (QZ-19 resets are history, not state), and —
+ * card S5-07 — never an attempt of an EARLIER course cycle: after "Ulangi
+ * kursus" the quiz is open again exactly once.
  */
 export async function selectAttemptByQuizAndUser(
   executor: DbOrTx,
   quizId: string,
   userId: string,
+  /** The running cycle (enrollments.reset_count + 1) from the context. */
+  cycle: number,
 ): Promise<AttemptRow | undefined> {
   const rows = await executor
     .select({
@@ -162,6 +166,7 @@ export async function selectAttemptByQuizAndUser(
         eq(quizAttempts.quizId, quizId),
         eq(quizAttempts.userId, userId),
         sql`${quizAttempts.resetAt} is null`,
+        eq(quizAttempts.cycle, cycle),
       ),
     )
     .orderBy(desc(quizAttempts.attemptNumber))
@@ -173,7 +178,9 @@ export async function selectAttemptByQuizAndUser(
 
 /**
  * max(attempt_number) of the actor's attempts on this quiz — INCLUDING
- * reset rows (QZ-19: a reset grants a new attempt, never number 1 again) —
+ * reset rows (QZ-19: a reset grants a new attempt, never number 1 again)
+ * and EVERY course cycle (card S5-07: UNIQUE(quiz_id, user_id,
+ * attempt_number) spans cycles, so this is deliberately not cycle-bound) —
  * plus one.
  */
 export async function selectNextAttemptNumber(
@@ -205,6 +212,8 @@ export async function insertAttempt(
     userId: string;
     enrollmentId: string;
     attemptNumber: number;
+    /** Card S5-07: the running cycle the attempt belongs to. */
+    cycle: number;
     questionOrder: string[];
     startedAt: Date;
     expiresAt: Date;
@@ -217,6 +226,7 @@ export async function insertAttempt(
       userId: input.userId,
       enrollmentId: input.enrollmentId,
       attemptNumber: input.attemptNumber,
+      cycle: input.cycle,
       status: "IN_PROGRESS",
       questionOrder: input.questionOrder,
       startedAt: input.startedAt,
@@ -505,6 +515,23 @@ export type FinalAttemptResultRow = {
 /** One live (IN_PROGRESS) Final attempt: the quiz and its authoritative expiry. */
 export type RunningFinalAttemptRow = { quizId: string; expiresAt: Date };
 
+/** A quiz paired with the cycle its course is running (card S5-07): each
+ *  course of the grades page has its OWN running cycle. */
+export type QuizCycleTarget = { quizId: string; cycle: number };
+
+/** `(quiz_id = a and cycle = 1) or (quiz_id = b and cycle = 2) …` —
+ *  callers guard against an empty list (no SQL is built for it). */
+function quizCycleFilter(targets: readonly QuizCycleTarget[]) {
+  return or(
+    ...targets.map((target) =>
+      and(
+        eq(quizAttempts.quizId, target.quizId),
+        eq(quizAttempts.cycle, target.cycle),
+      ),
+    ),
+  );
+}
+
 /**
  * The actor's live Final attempts for the given quizzes in ONE query (card
  * A9c-2, Nilai Saya): `user_id = actor` and `reset_at IS NULL` in the WHERE
@@ -513,7 +540,7 @@ export type RunningFinalAttemptRow = { quizId: string; expiresAt: Date };
  */
 export async function selectRunningFinalAttempts(
   actorId: string,
-  quizIds: string[],
+  targets: readonly QuizCycleTarget[],
 ): Promise<RunningFinalAttemptRow[]> {
   return db
     .select({ quizId: quizAttempts.quizId, expiresAt: quizAttempts.expiresAt })
@@ -521,7 +548,7 @@ export async function selectRunningFinalAttempts(
     .where(
       and(
         eq(quizAttempts.userId, actorId),
-        inArray(quizAttempts.quizId, quizIds),
+        quizCycleFilter(targets),
         sql`${quizAttempts.resetAt} is null`,
         eq(quizAttempts.status, "IN_PROGRESS"),
       ),
@@ -539,7 +566,8 @@ export async function selectRunningFinalAttempts(
  */
 export async function selectFinalAttemptResults(
   actorId: string,
-  quizIds: string[],
+  /** Card S5-07: each Final quiz with its course's running cycle. */
+  targets: readonly QuizCycleTarget[],
 ): Promise<FinalAttemptResultRow[]> {
   return db
     .select({
@@ -553,10 +581,68 @@ export async function selectFinalAttemptResults(
     .where(
       and(
         eq(quizAttempts.userId, actorId),
-        inArray(quizAttempts.quizId, quizIds),
+        quizCycleFilter(targets),
         sql`${quizAttempts.resetAt} is null`,
         inArray(quizAttempts.status, ["SUBMITTED", "EXPIRED"]),
       ),
     )
     .orderBy(asc(quizAttempts.quizId), desc(quizAttempts.attemptNumber));
+}
+
+// ------------------------------------------------ S5-07 cycle history
+
+/** One finished attempt of an EARLIER cycle (card S5-07, 16b "Lihat
+ *  rincian"). Scores only — no review link for old cycles. */
+export type CycleAttemptResultRow = {
+  enrollmentId: string;
+  cycle: number;
+  quizId: string;
+  /** NUMERIC as it leaves the driver — floored by the DTO. */
+  scorePercent: string | null;
+  submittedAt: Date | null;
+  attemptNumber: number;
+};
+
+/**
+ * The actor's finished, not-reset attempts of the CLOSED cycles of the
+ * given enrollments (card S5-07): `cycle < running cycle` per enrollment,
+ * `user_id = actor` in the WHERE (anti-IDOR). Ordered `enrollment, cycle
+ * desc, quiz, attempt_number desc` — the caller keeps the first row per
+ * (enrollment, cycle, quiz).
+ */
+export async function selectCycleAttemptResults(
+  actorId: string,
+  targets: readonly { enrollmentId: string; runningCycle: number }[],
+): Promise<CycleAttemptResultRow[]> {
+  return db
+    .select({
+      enrollmentId: quizAttempts.enrollmentId,
+      cycle: quizAttempts.cycle,
+      quizId: quizAttempts.quizId,
+      scorePercent: quizAttempts.scorePercent,
+      submittedAt: quizAttempts.submittedAt,
+      attemptNumber: quizAttempts.attemptNumber,
+    })
+    .from(quizAttempts)
+    .where(
+      and(
+        eq(quizAttempts.userId, actorId),
+        or(
+          ...targets.map((target) =>
+            and(
+              eq(quizAttempts.enrollmentId, target.enrollmentId),
+              lt(quizAttempts.cycle, target.runningCycle),
+            ),
+          ),
+        ),
+        sql`${quizAttempts.resetAt} is null`,
+        inArray(quizAttempts.status, ["SUBMITTED", "EXPIRED"]),
+      ),
+    )
+    .orderBy(
+      asc(quizAttempts.enrollmentId),
+      desc(quizAttempts.cycle),
+      asc(quizAttempts.quizId),
+      desc(quizAttempts.attemptNumber),
+    );
 }

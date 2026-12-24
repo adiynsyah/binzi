@@ -2,7 +2,7 @@
 // boundary table, node-only like the serializer tests.
 import { describe, expect, it } from "vitest";
 
-import { videoProgressInput } from "./schema";
+import { resetCourseInput, videoProgressInput } from "./schema";
 
 const LESSON_ID = "3c9d8e2f-1111-4111-8111-111111111111";
 
@@ -76,5 +76,21 @@ describe("videoProgressInput", () => {
   it("is strict: unknown keys are rejected, not stripped", () => {
     const result = videoProgressInput.safeParse({ ...body(), extra: 1 });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("resetCourseInput (card S5-07 §3)", () => {
+  it("accepts exactly { confirm: true }", () => {
+    expect(resetCourseInput.parse({ confirm: true })).toEqual({ confirm: true });
+  });
+
+  it.each([
+    ["missing", {}],
+    ["false", { confirm: false }],
+    ["string", { confirm: "true" }],
+    ["extra key", { confirm: true, cycle: 2 }],
+    ["not an object", null],
+  ])("rejects %s", (_label, body) => {
+    expect(resetCourseInput.safeParse(body).success).toBe(false);
   });
 });

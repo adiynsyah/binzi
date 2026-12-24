@@ -47,8 +47,8 @@ function user(overrides: Partial<UserDetailDTO> = {}): UserDetailDTO {
 
 const record: LearnerRecordForStaffDTO = {
   courses: [
-    { title: "Kursus Satu", status: "PASSED", lessonCount: 2, completedLessons: 2, finalScore: 86 },
-    { title: "Kursus Dua", status: "IN_PROGRESS", lessonCount: 3, completedLessons: 1, finalScore: null },
+    { title: "Kursus Satu", status: "PASSED", lessonCount: 2, completedLessons: 2, finalScore: 86, cycle: 1, effectiveCycle: null },
+    { title: "Kursus Dua", status: "IN_PROGRESS", lessonCount: 3, completedLessons: 1, finalScore: null, cycle: 1, effectiveCycle: null },
   ],
   quizRows: [
     { quizId: "q1", kind: "LESSON", label: "Kursus Dua · Materi 1", score: 33, submittedAt: "2026-09-14T03:00:00.000Z", state: "done", resettable: true },

@@ -884,6 +884,8 @@ function myCourseRow(overrides: Partial<MyCourseRow> = {}): MyCourseRow {
     lessonCount: 6,
     completedLessonCount: 0,
     finalScorePercent: null,
+    resetCount: 0,
+    previousCycleFinalScorePercent: null,
     completedAt: null,
     enrolledAt: MY_ENROLLED,
     updatedAt: MY_NOW,
@@ -911,6 +913,8 @@ describe("toMyCourseDTO", () => {
         "continueHref",
         "progressHref",
         "cover",
+        "cycle",
+        "previousCycle",
       ].sort(),
     );
   });
@@ -1018,6 +1022,7 @@ function progressEnrollment(
     status: "IN_PROGRESS",
     finalScorePercent: null,
     updatedAt: MY_NOW,
+    resetCount: 0,
     ...overrides,
   };
 }
@@ -1030,6 +1035,7 @@ function progressInput(
     enrollment: progressEnrollment(),
     outline: [],
     finalQuiz: { durationMinutes: 20, questionCount: 10 },
+    lessonQuizCount: null,
     runningAttempts: [],
     now: MY_NOW,
     ...overrides,
@@ -1055,6 +1061,8 @@ describe("toCourseProgressPageDTO — lesson rows", () => {
         "gradedLessonCount",
         "hasFailedLesson",
         "finalScorePercent",
+        "cycle",
+        "restart",
       ].sort(),
     );
     const lesson = toCourseProgressPageDTO(

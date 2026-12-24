@@ -53,6 +53,8 @@ function myCourse(
     continueHref: `/belajar/kursus-${id}/materi-5`,
     progressHref: `/belajar/kursus-${id}`,
     cover: null,
+    cycle: 1,
+    previousCycle: null,
     ...overrides,
   };
 }

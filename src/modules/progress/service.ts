@@ -7,15 +7,29 @@ import { ConflictError, NotFoundError } from "@/lib/errors";
 import { UUID_PATTERN } from "@/modules/course/schema";
 import { db } from "@/db";
 
-import type { VideoProgressInput } from "./schema";
+import {
+  resetCourseInput,
+  type ResetCourseResultDTO,
+  type VideoProgressInput,
+} from "./schema";
 import {
   allLessonsCompleted,
   assertMemberRole,
   isLessonUnlocked,
   isQuizEligible,
+  lessonScoreAverage,
 } from "./policy";
 import {
+  countCourseLessonQuizzes,
+  courseHasPendingReport,
+  courseHasRunningAttempt,
+  deleteEnrollmentLessonProgress,
   enrollUserInCourse,
+  insertEnrollmentCycle,
+  lockEnrollmentForReset,
+  selectCycleFinalAttemptScore,
+  selectEnrollmentCycles,
+  startNextEnrollmentCycle,
   findLessonInPublishedCourse,
   findPublishedCourseWithFinalQuiz,
   selectAvailableCourses,
@@ -42,6 +56,7 @@ import {
   upsertLessonVideoProgress,
   type DbOrTx,
   type DbTx,
+  type EnrollmentCycleRow,
   type GradeEnrollmentRow,
   type GradeLessonRow,
   type LessonGateLookup,
@@ -148,6 +163,8 @@ type UnlockedLessonContext = {
    *  loadLessonQuizContext's finalQuizDone (only recordFinalQuizResult
    *  ever moves it off IN_PROGRESS). */
   enrollmentStatus: "IN_PROGRESS" | "COMPLETED" | "PASSED";
+  /** Card S5-07: running cycle = enrollments.reset_count + 1. */
+  cycle: number;
   outline: LessonOutlineRow[];
   targetIndex: number;
   course: LessonGateLookup["course"];
@@ -190,6 +207,7 @@ async function loadUnlockedLessonContext(
   return {
     enrollmentId: enrollment.id,
     enrollmentStatus: enrollment.status,
+    cycle: enrollment.resetCount + 1,
     outline,
     targetIndex,
     course: found.course,
@@ -229,7 +247,8 @@ export async function getLessonPage(
   const [openRow, quizRow] = willOpen
     ? await Promise.all([
         selectOpenLesson(targetId),
-        selectOpenLessonQuiz(targetId, actor.id),
+        // willOpen ⇒ enrollment is defined.
+        selectOpenLessonQuiz(targetId, actor.id, enrollment!.resetCount + 1),
       ])
     : [undefined, undefined];
   return toLessonPageDTO({
@@ -321,6 +340,9 @@ export async function recordVideoProgress(
  *  on its result screen. */
 export type LessonQuizContext = {
   enrollmentId: string;
+  /** Card S5-07: the running cycle — every live-attempt read and the
+   *  attempt insert use it. */
+  cycle: number;
   /** lessons.quiz_id — null when the lesson has no quiz (defensive 404 in
    *  the attempt service; a quiz card never rendered for such a lesson). */
   quizId: string | null;
@@ -363,6 +385,7 @@ export async function loadLessonQuizContext(
       : null;
   return {
     enrollmentId: context.enrollmentId,
+    cycle: context.cycle,
     quizId: context.lesson.quizId,
     courseSlug: context.course.slug,
     lessonSlug: target.slug,
@@ -440,6 +463,8 @@ export type FinalQuizContext =
   | {
       enrolled: true;
       enrollmentId: string;
+      /** Card S5-07: the running cycle (reset_count + 1). */
+      cycle: number;
       courseId: string;
       quizId: string;
       courseSlug: string;
@@ -497,6 +522,7 @@ export async function loadFinalQuizContext(
   return {
     enrolled: true,
     enrollmentId: enrollment.id,
+    cycle: enrollment.resetCount + 1,
     courseId: course.id,
     quizId: course.finalQuizId,
     courseSlug: course.slug,
@@ -556,9 +582,9 @@ export async function recordFinalQuizResult(
   if (rows.some((row) => row.scorePercent === null)) {
     throw new Error("progress service: final result without a lesson score");
   }
-  const average =
-    rows.reduce((total, row) => total + Number(row.scorePercent), 0) /
-    rows.length;
+  const average = lessonScoreAverage(
+    rows.map((row) => Number(row.scorePercent)),
+  )!; // rows.length > 0 checked above
   const finalScorePercent =
     Math.round(
       (average * (input.weights.lessonPercent / 100) +
@@ -653,7 +679,25 @@ export type GradeLessonContext = {
 /** One course of the grades context (card S5-03 §1): what the attempt
  *  module needs to build the page DTO — everything else on the page (badge,
  *  meta, formula) derives from these fields plus the Final results. */
+/** One frozen, CLOSED cycle of a course (card S5-07) — the
+ *  enrollment_cycles snapshot, NUMERIC kept as stored strings. */
+export type GradeCycleSnapshot = {
+  cycle: number;
+  lessonAveragePercent: string | null;
+  finalQuizScorePercent: string | null;
+  finalScorePercent: string | null;
+  status: "IN_PROGRESS" | "COMPLETED" | "PASSED";
+  completedAt: Date | null;
+  resetAt: Date;
+};
+
 export type GradeCourseContext = {
+  /** Card S5-07: keys the old-cycle attempt read. */
+  enrollmentId: string;
+  /** Card S5-07: the running cycle (reset_count + 1). */
+  cycle: number;
+  /** Card S5-07: snapshots of cycles 1..cycle−1, NEWEST first. */
+  previousCycles: GradeCycleSnapshot[];
   courseId: string;
   courseTitle: string;
   lessonCount: number;
@@ -685,11 +729,34 @@ export async function loadGradeCourses(
 ): Promise<GradeCourseContext[]> {
   const enrollmentRows = await selectGradeEnrollments(executor, actorId);
   if (enrollmentRows.length === 0) return [];
-  const lessonRows = await selectGradeLessonRows(
-    executor,
-    actorId,
-    enrollmentRows.map((row) => row.courseId),
-  );
+  const resetIds = enrollmentRows
+    .filter((row) => row.resetCount > 0)
+    .map((row) => row.enrollmentId);
+  const [lessonRows, cycleRows] = await Promise.all([
+    selectGradeLessonRows(
+      executor,
+      actorId,
+      enrollmentRows.map((row) => row.courseId),
+    ),
+    resetIds.length > 0
+      ? selectEnrollmentCycles(executor, actorId, resetIds)
+      : Promise.resolve([] as EnrollmentCycleRow[]),
+  ]);
+  const cyclesByEnrollment = new Map<string, GradeCycleSnapshot[]>();
+  for (const row of cycleRows) {
+    const snapshot: GradeCycleSnapshot = {
+      cycle: row.cycle,
+      lessonAveragePercent: row.lessonAveragePercent,
+      finalQuizScorePercent: row.finalQuizScorePercent,
+      finalScorePercent: row.finalScorePercent,
+      status: row.status,
+      completedAt: row.completedAt,
+      resetAt: row.resetAt,
+    };
+    const bucket = cyclesByEnrollment.get(row.enrollmentId);
+    if (bucket === undefined) cyclesByEnrollment.set(row.enrollmentId, [snapshot]);
+    else bucket.push(snapshot);
+  }
   const lessonsByCourse = new Map<string, GradeLessonRow[]>();
   for (const row of lessonRows) {
     const bucket = lessonsByCourse.get(row.courseId);
@@ -703,6 +770,10 @@ export async function loadGradeCourses(
     const rows = lessonsByCourse.get(course.courseId) ?? [];
     const gates = rows.map((row) => ({ quizAttempted: row.quizAttempted }));
     return {
+      enrollmentId: course.enrollmentId,
+      cycle: course.resetCount + 1,
+      // Rows arrive `cycle desc` per enrollment — newest snapshot first.
+      previousCycles: cyclesByEnrollment.get(course.enrollmentId) ?? [],
       courseId: course.courseId,
       courseTitle: course.courseTitle,
       lessonCount: rows.length,
@@ -791,11 +862,20 @@ export async function getCourseProgressPage(
       href: `/kursus/${course.slug}`,
     };
   }
-  const [finalQuiz, runningAttempts] = await Promise.all([
+  const [finalQuiz, runningAttempts, lessonQuizCount] = await Promise.all([
     course.finalQuizId !== null
       ? selectFinalQuizSummary(course.finalQuizId).then((row) => row ?? null)
       : Promise.resolve(null),
-    selectRunningAttemptsForCourse(db, actor.id, course.id),
+    selectRunningAttemptsForCourse(
+      db,
+      actor.id,
+      course.id,
+      enrollment.resetCount + 1,
+    ),
+    // Card S5-07: the restart dialog's number — finished courses only.
+    enrollment.status !== "IN_PROGRESS"
+      ? countCourseLessonQuizzes(course.id)
+      : Promise.resolve(null),
   ]);
   // The SERVER clock decides "waktu habis" (same clock the quiz pages use).
   return toCourseProgressPageDTO({
@@ -803,7 +883,102 @@ export async function getCourseProgressPage(
     enrollment,
     outline,
     finalQuiz,
+    lessonQuizCount,
     runningAttempts,
     now: new Date(),
+  });
+}
+
+// ------------------------------------------------- S5-07 ulangi kursus
+
+/**
+ * "Ya, ulangi kursus" (card S5-07 decision 4, CRS-12 / PRD §6.3.3) — ONE
+ * transaction, statement order fixed:
+ *   1. lock the actor's enrollment of the PUBLISHED course FOR UPDATE —
+ *      every miss is the enroll route's 404;
+ *   2. still IN_PROGRESS → 409 (a double click's second request waits on
+ *      the lock, then sees the first one's IN_PROGRESS);
+ *   3. a running attempt in the course → 409; a PENDING attempt report in
+ *      the course → 409;
+ *   4. freeze the closing cycle into enrollment_cycles from the STORED
+ *      values (never recomputed later — the weights may change);
+ *   5. empty lesson_progress (PRD §11.4 no. 6) — quiz_attempts are never
+ *      deleted;
+ *   6. the enrollment starts the next cycle.
+ * MEMBER+ only, no audit row (not a staff action), no new rate limit.
+ */
+export async function resetCourse(
+  actor: SessionUser,
+  courseId: string,
+  input: unknown,
+): Promise<ResetCourseResultDTO> {
+  assertMemberRole(actor);
+  if (!UUID_PATTERN.test(courseId)) {
+    throw new NotFoundError("Kursus tidak ditemukan.");
+  }
+  resetCourseInput.parse(input);
+
+  return db.transaction(async (tx) => {
+    const enrollment = await lockEnrollmentForReset(tx, actor.id, courseId);
+    if (!enrollment || enrollment.firstLessonSlug === null) {
+      throw new NotFoundError("Kursus tidak ditemukan.");
+    }
+    if (enrollment.status === "IN_PROGRESS") {
+      throw new ConflictError("Kursus ini belum selesai.");
+    }
+    if (await courseHasRunningAttempt(tx, actor.id, courseId)) {
+      throw new ConflictError(
+        "Ada quiz yang masih berjalan di kursus ini. Selesaikan atau kumpulkan dulu, lalu ulangi kursus.",
+      );
+    }
+    if (await courseHasPendingReport(tx, actor.id, courseId)) {
+      throw new ConflictError(
+        "Laporan quiz Anda di kursus ini masih ditinjau. Tunggu keputusannya, lalu ulangi kursus.",
+      );
+    }
+
+    const closingCycle = enrollment.resetCount + 1;
+    const lessonRows = await selectCourseLessonScoreRows(tx, actor.id, courseId);
+    // NULL scores are SKIPPED here, unlike recordFinalQuizResult (which
+    // fails loud): a finished course has a score on every lesson that
+    // existed at Final time, but a lesson ADDED to the published course
+    // afterwards has none — the snapshot must still freeze the average the
+    // participant actually earned instead of blocking the reset.
+    const average = lessonScoreAverage(
+      lessonRows
+        .filter((row) => row.scorePercent !== null)
+        .map((row) => Number(row.scorePercent)),
+    );
+    const finalQuizScorePercent =
+      enrollment.finalQuizId === null
+        ? null
+        : await selectCycleFinalAttemptScore(tx, {
+            actorId: actor.id,
+            quizId: enrollment.finalQuizId,
+            cycle: closingCycle,
+          });
+    await insertEnrollmentCycle(tx, {
+      enrollmentId: enrollment.id,
+      cycle: closingCycle,
+      lessonAveragePercent: average === null ? null : average.toFixed(2),
+      finalQuizScorePercent,
+      finalScorePercent: enrollment.finalScorePercent,
+      status: enrollment.status,
+      completedAt: enrollment.completedAt,
+      resetAt: new Date(),
+    });
+    await deleteEnrollmentLessonProgress(tx, {
+      enrollmentId: enrollment.id,
+      actorId: actor.id,
+    });
+    const resetCount = await startNextEnrollmentCycle(tx, {
+      enrollmentId: enrollment.id,
+      actorId: actor.id,
+    });
+    return {
+      courseId,
+      cycle: resetCount + 1,
+      startHref: lessonHref(enrollment.courseSlug, enrollment.firstLessonSlug),
+    };
   });
 }

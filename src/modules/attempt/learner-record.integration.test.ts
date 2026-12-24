@@ -237,7 +237,7 @@ describe("getLearnerRecordForStaff", () => {
 
     const mine = await getLearnerRecordForStaff(ADMIN, { userId: target.id });
     expect(mine.courses).toEqual([
-      { title: fixture.courseTitle, status: "IN_PROGRESS", lessonCount: 2, completedLessons: 1, finalScore: null },
+      { title: fixture.courseTitle, status: "IN_PROGRESS", lessonCount: 2, completedLessons: 1, finalScore: null, cycle: 1, effectiveCycle: null },
     ]);
     expect(rowsOf(mine)).toEqual([
       [`${fixture.courseTitle} · Materi 1`, 50, "done", true],

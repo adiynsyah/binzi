@@ -78,6 +78,9 @@ function courseDto(
       running: null,
     },
     nextStep: null,
+    cycle: 1,
+    effectiveFrom: null,
+    history: [],
     ...overrides,
   };
 }
@@ -86,7 +89,7 @@ function gradesPage(
   courses: GradeCourseDTO[],
   weights = { lessonPercent: 60, finalPercent: 40 },
 ): GradesPageDTO {
-  return { weights, courses };
+  return { weights, courses, hasRepeatedCourse: false };
 }
 
 describe("MyGrades — kosong (8f)", () => {

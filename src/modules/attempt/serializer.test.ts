@@ -756,6 +756,9 @@ describe("toGradesPageDTO", () => {
     overrides: Partial<GradeCourseRow> = {},
   ): GradeCourseRow {
     return {
+      enrollmentId: "e-1",
+      cycle: 1,
+      previousCycles: [],
       courseId: "c-1",
       courseTitle: "Gizi Seimbang",
       lessonCount: 2,
@@ -833,12 +836,15 @@ describe("toGradesPageDTO", () => {
       runningFinals: overrides.runningFinals ?? new Map(),
       now: overrides.now ?? new Date("2026-11-20T00:00:00Z"),
       weights: { lessonPercent: 60, finalPercent: 40 },
+      cycleAttempts: new Map(),
     });
   }
 
   it("the four allowlists are exact — no quiz/lesson/attempt ids, no answers, no key", () => {
     const page = gradesPage([gradeCourseRow()]);
-    expect(Object.keys(page).sort()).toEqual(["courses", "weights"].sort());
+    expect(Object.keys(page).sort()).toEqual(
+      ["courses", "weights", "hasRepeatedCourse"].sort(),
+    );
     const course = page.courses[0]!;
     expect(Object.keys(course).sort()).toEqual(
       [
@@ -853,6 +859,9 @@ describe("toGradesPageDTO", () => {
         "lockedCount",
         "final",
         "nextStep",
+        "cycle",
+        "effectiveFrom",
+        "history",
       ].sort(),
     );
     expect(Object.keys(course.lessons[0]!).sort()).toEqual(
@@ -1127,6 +1136,9 @@ describe("toLearnerRecordForStaffDTO (card S5-06 §5)", () => {
     result,
   });
   const course = (over: Partial<GradeCourseRow>): GradeCourseRow => ({
+    enrollmentId: "e1",
+    cycle: 1,
+    previousCycles: [],
     courseId: "c1",
     courseTitle: "Kursus Netral",
     lessonCount: 3,
@@ -1163,6 +1175,8 @@ describe("toLearnerRecordForStaffDTO (card S5-06 §5)", () => {
         lessonCount: 1,
         completedLessons: 1,
         finalScore: 70,
+        cycle: 1,
+        effectiveCycle: null,
       },
     ]);
     expect(dto.quizRows.map((row) => [row.kind, row.score, row.state, row.resettable])).toEqual([
