@@ -190,7 +190,7 @@ Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", b
 
 - [x] 🤖 **B1** · [S1-06](sprint-1/S1-06-media-library-dan-sampul.md) — media library + sampul kursus (24a–24d) · *✅ PR #164 (1 Des, satu hari); gambar di isi editor → S1-07b*
 - [ ] ~~🤖 **B2** · S6-03 — preview materi 1 tanpa login (7c)~~ · *tidak dibangun untuk UAT (keputusan 2 Des no. 2); copy beranda disesuaikan di A9c-4*
-- [ ] 🤖 **B3** · S5-07 — ulangi kursus (7k, 16a) · *±2 hari*
+- [ ] 🤖 **B3** · [S5-07](sprint-5/S5-07-ulangi-kursus.md) — ulangi kursus (7k, 16a, 16b) · *±3 hari; kartu ditulis 24 Des; migrasi aditif `0004` (siklus attempt + potret nilai)*
 - [ ] 🤖 **B4** · S5-08 — hapus akun + unduh data (9e) · *±2 hari*
 - [ ] 🤖 **B5** · S6-04 — filter katalog level & durasi · *±½ hari*
 
