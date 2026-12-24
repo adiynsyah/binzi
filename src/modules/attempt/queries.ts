@@ -14,7 +14,16 @@ import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 
 import type { Db } from "@/db/client";
 import { db } from "@/db";
-import { courses, lessons, questionOptions, questions, quizAnswers, quizAttempts, quizzes } from "@/db/schema";
+import {
+  courses,
+  enrollments,
+  lessons,
+  questionOptions,
+  questions,
+  quizAnswers,
+  quizAttempts,
+  quizzes,
+} from "@/db/schema";
 
 import type {
   AttemptAnswerRow,
@@ -197,6 +206,27 @@ export async function selectNextAttemptNumber(
       and(eq(quizAttempts.quizId, quizId), eq(quizAttempts.userId, userId)),
     );
   return Number(rows[0]?.max ?? 0) + 1;
+}
+
+/**
+ * Card S5-07 (owner review of PR 185): the enrollment's reset_count, locked
+ * FOR SHARE inside the start transaction right before the insert. A course
+ * reset holds this row FOR UPDATE until it commits, so the value returned
+ * here is the one AFTER any concurrent reset — the start then refuses to
+ * write an attempt into a cycle that was just closed. FOR SHARE (not
+ * UPDATE): two starts never block each other.
+ */
+export async function lockEnrollmentResetCount(
+  tx: DbTx,
+  enrollmentId: string,
+): Promise<number | undefined> {
+  const rows = await tx
+    .select({ resetCount: enrollments.resetCount })
+    .from(enrollments)
+    .where(eq(enrollments.id, enrollmentId))
+    .limit(1)
+    .for("share");
+  return rows[0]?.resetCount;
 }
 
 /**

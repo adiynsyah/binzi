@@ -328,4 +328,40 @@ test("2. kunci di Postgres asli: reset menunggu kunci enrollment; reset admin si
     (sql) => sql`select reset_at from quiz_attempts where id = ${c.finalAttempt}`,
   );
   expect(attempt[0]!.reset_at).toBeNull();
+  // (d) Owner review of PR 185: a quiz START that read cycle 1 from its
+  // (unlocked) context, then waits on the enrollment while a course reset
+  // commits. insertAttemptInTx re-checks the cycle on the row it locked
+  // FOR SHARE → 409, and no IN_PROGRESS attempt of the closed cycle is
+  // left behind. (A course where lesson 1 is still open in cycle 1 is the
+  // smallest setup that reaches the insert; the held transaction plays
+  // the committing reset.)
+  const dTitle = `${randomToken("uks")} Kursus Netral`;
+  const d = await createPublishedCourseViaApi(editorContext, adminContext, dTitle, {
+    lessons: 2,
+  });
+  courseIds.push(d.courseId);
+  const enrolled = await page.context().request.post(
+    `/api/progress/courses/${d.courseId}/enroll`,
+  );
+  expect(enrolled.status(), await enrolled.text()).toBe(201);
+  const start = await whileEnrollmentLocked(
+    d.courseId,
+    member.email,
+    "reset_count = reset_count + 1",
+    () =>
+      page.context().request.post(`/api/quiz/lessons/${d.lessons[0]!.id}/attempt`, {
+        data: {},
+      }),
+  );
+  expect(start.status(), await start.text()).toBe(409);
+  expect(((await start.json()) as { error: { message: string } }).error.message).toBe(
+    "Kursus ini baru saja diulang. Muat ulang halaman.",
+  );
+  const orphans = await withE2eDb(
+    (sql) => sql`
+      select count(*)::int as n from quiz_attempts a join users u on u.id = a.user_id
+      where u.email = ${member.email} and a.quiz_id = ${d.lessons[0]!.quizId}
+    `,
+  );
+  expect(orphans[0]!.n).toBe(0);
 });

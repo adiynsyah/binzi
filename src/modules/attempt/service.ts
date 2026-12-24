@@ -31,6 +31,7 @@ import {
   findAttemptForUpdate,
   finalizeAttempt,
   insertAttempt,
+  lockEnrollmentResetCount,
   selectAttemptAnswers,
   selectAttemptByQuizAndUser,
   selectCourseIdByFinalQuizId,
@@ -363,6 +364,15 @@ async function insertAttemptInTx(
     cycle: number;
   },
 ): Promise<{ attemptId: string; created: boolean }> {
+  // Card S5-07 (owner review of PR 185): the context read its cycle WITHOUT
+  // a lock. Re-check it on the enrollment row locked FOR SHARE — a course
+  // reset that committed while this start waited closed that cycle, and an
+  // attempt written there would be an orphan IN_PROGRESS row of an old
+  // cycle (it would also hold the one_active_attempt slot of the new one).
+  const resetCount = await lockEnrollmentResetCount(tx, input.enrollmentId);
+  if (resetCount === undefined || resetCount + 1 !== input.cycle) {
+    throw new ConflictError("Kursus ini baru saja diulang. Muat ulang halaman.");
+  }
   const [settings, questionRows] = await Promise.all([
     selectQuizSettings(tx, input.quizId),
     selectQuizQuestions(tx, input.quizId),
