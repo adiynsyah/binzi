@@ -9,6 +9,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Manual run (card C-15): always runs e2e, regardless of changed files.
+  workflow_dispatch:
 
 # Cancel superseded runs on the same branch/PR to save Actions minutes on
 # this private repo.
@@ -76,16 +78,123 @@ jobs:
       - name: Audit dependencies
         run: node scripts/check-audit.mjs
 
+  # Change detection for e2e (card C-15). Outputs code=false only when every
+  # changed file is on the safe list below; anything else — including an
+  # empty diff, a missing/zero `before` SHA, a failed `git diff`, or a
+  # manual run — yields code=true.
+  #
+  # Safe list (non-application files): docs/**, **/*.md,
+  # .github/audit-exceptions.json (that file only affects the audit gate,
+  # which lives in `ci` and always runs).
+  #
+  # --no-renames is mandatory: with rename detection, `src/x.ts → docs/x.ts`
+  # would list only the new (safe) path and hide that a source file was
+  # removed. Without it the rename shows up as delete + add.
+  #
+  # Path-level filters (paths / paths-ignore) are deliberately NOT used on
+  # the workflow: a skipped workflow leaves the required `e2e` check
+  # "Pending" forever. A skipped *job* reports as passing instead.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history so the merge-base (PR) and `before` (push) exist.
+          fetch-depth: 0
+
+      - name: Detect application changes
+        id: detect
+        # Event values go through env, never ${{ }} inside the script.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          code=true
+          reason=""
+          range=""
+
+          case "$EVENT_NAME" in
+            pull_request)
+              # Three dots: diff from the merge-base, so commits that land
+              # on main after the branch was cut are not counted.
+              range="${BASE_SHA}...${HEAD_SHA}"
+              ;;
+            push)
+              if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" =~ ^0+$ ]] \
+                || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+                reason="push without a usable 'before' commit"
+              else
+                range="${BEFORE_SHA}..${AFTER_SHA}"
+              fi
+              ;;
+            *)
+              reason="event '$EVENT_NAME' always runs e2e"
+              ;;
+          esac
+
+          files=""
+          if [[ -n "$range" ]]; then
+            if files="$(git diff --name-only --no-renames "$range")"; then
+              if [[ -z "$files" ]]; then
+                reason="empty diff"
+              elif printf '%s\n' "$files" \
+                | grep -Ev '^docs/|\.md$|^\.github/audit-exceptions\.json$' >/dev/null; then
+                reason="application files changed"
+              else
+                code=false
+                reason="only safe-list files changed"
+              fi
+            else
+              echo "::warning::git diff failed for $range; running e2e"
+              reason="git diff failed"
+            fi
+          fi
+
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Change detection (C-15)"
+            echo ""
+            echo "- event: \`$EVENT_NAME\`"
+            echo "- range: \`${range:-n/a}\`"
+            echo "- code: **$code** ($reason)"
+            if [[ -n "$files" ]]; then
+              echo ""
+              echo '```'
+              printf '%s\n' "$files"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "code=$code ($reason)"
+          printf '%s\n' "$files"
+
   # E2E harness (card A-19): real Chromium against a PRODUCTION build served
   # by webServer.command, on a throwaway Postgres that the harness resets
   # every run. Runs in parallel with `ci` under a stable job name so branch
   # protection can require it (the H-01 pattern).
+  #
+  # Since C-15 it waits for `changes` and is skipped only when that job
+  # succeeded AND reported code=false. Fail-safe: if `changes` fails or is
+  # skipped, e2e still runs. `!cancelled()` (not `always()`) so a run that
+  # concurrency cancelled does not start a 30-minute e2e for nothing — the
+  # superseding run covers it. A skipped `e2e` counts as passing for the
+  # required check.
   #
   # NO secrets.* anywhere (public repo): every server value is the explicit
   # dummy/Cloudflare-test env from e2e/env.ts, and PRs from forks/Dependabot
   # cannot leak anything they do not have.
   e2e:
     name: e2e
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
