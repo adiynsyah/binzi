@@ -28,7 +28,9 @@ import {
   accounts,
   auditLogs,
   courses,
+  enrollmentCycles,
   enrollments,
+  lessonProgress,
   lessons,
   quizAttempts,
   sessions,
@@ -155,7 +157,9 @@ export async function findAccountSecurity(
 // name could silently bind to the inner table (STATUS 10 Nov no. 1).
 
 /** Enrollments that count as "a course" for this user — the SAME filter
- *  as loadGradeCourses (PUBLISHED + has lessons), so list = detail. */
+ *  as loadGradeCourses (PUBLISHED + has lessons), so the list's course
+ *  count = the detail's course rows. "Ulangi kursus" (S5-07) never changes
+ *  this number: the enrollment row stays, only its cycle moves on. */
 const courseCountSql = sql<number>`(
   select count(*) from ${enrollments} as e
   inner join ${courses} as c on c.id = e.course_id
@@ -163,12 +167,43 @@ const courseCountSql = sql<number>`(
     and exists (select 1 from ${lessons} as l where l.course_id = c.id)
 )`.mapWith(Number);
 
+/**
+ * Courses whose VALID status ("nilai berlaku", S5-07 decision 5) is
+ * COMPLETED/PASSED — the SQL twin of runningCycleHasResult +
+ * effectiveCycleOf (attempt/serializer.ts), so the count equals the detail
+ * rows that are not IN_PROGRESS (card S5-06b):
+ * - cycle 1 (reset_count = 0) → enrollments.status;
+ * - the running cycle holds a result (a scored lesson_progress of THIS user
+ *   in the course, or a finished live Final attempt of the running cycle)
+ *   → enrollments.status;
+ * - otherwise the newest snapshot's status (cycle = reset_count), falling
+ *   back to enrollments.status when it is missing (`?? enrollmentStatus`).
+ */
 const completedCountSql = sql<number>`(
   select count(*) from ${enrollments} as e
   inner join ${courses} as c on c.id = e.course_id
   where e.user_id = users.id and c.status = 'PUBLISHED'
     and exists (select 1 from ${lessons} as l where l.course_id = c.id)
-    and e.status in ('COMPLETED', 'PASSED')
+    and (case
+      when e.reset_count = 0
+        or exists (
+          select 1 from ${lessonProgress} as lp
+          inner join ${lessons} as l2 on l2.id = lp.lesson_id
+          where l2.course_id = c.id and lp.user_id = users.id
+            and lp.quiz_attempted and lp.quiz_score_percent is not null
+        )
+        or exists (
+          select 1 from ${quizAttempts} as qa
+          where qa.user_id = users.id and qa.quiz_id = c.final_quiz_id
+            and qa.reset_at is null and qa.status in ('SUBMITTED', 'EXPIRED')
+            and qa.cycle = e.reset_count + 1
+        )
+      then e.status
+      else coalesce((
+        select ec.status from ${enrollmentCycles} as ec
+        where ec.enrollment_id = e.id and ec.cycle = e.reset_count
+      ), e.status)
+    end) in ('COMPLETED', 'PASSED')
 )`.mapWith(Number);
 
 /** "Terakhir aktif" (decision 6): the later of the last sign-in and the

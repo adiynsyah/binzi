@@ -38,7 +38,7 @@ import { createAuthInstance } from "@/modules/auth/better-auth";
 import { createMailCallbacks } from "@/modules/auth/email-senders";
 import { createCourse } from "@/modules/course/service";
 import { createLesson } from "@/modules/lesson/service";
-import { enrollInCourse } from "@/modules/progress/service";
+import { enrollInCourse, resetCourse } from "@/modules/progress/service";
 
 const dbHolder = vi.hoisted(() => ({ current: undefined as unknown }));
 
@@ -64,7 +64,9 @@ vi.mock("@/db", () => ({
 }));
 
 import {
+  getLearnerRecordForStaff,
   saveQuizAnswer,
+  startFinalQuiz,
   startLessonQuiz,
   submitQuizAttempt,
 } from "@/modules/attempt/service";
@@ -784,6 +786,98 @@ async function threeSessions(userId: string): Promise<string[]> {
     await addSession(userId, new Date(Date.now() - HOUR_MS)),
   ];
 }
+
+// --- S5-06b: "selesai" mengikuti nilai berlaku ----------------------------
+
+/** Lesson quiz (1/2) then Final (1/2) → the course is COMPLETED. */
+async function finishQuizCourse(
+  member: Actor,
+  fixture: Awaited<ReturnType<typeof quizCourse>>,
+): Promise<void> {
+  await doLessonQuiz(member, fixture.lesson.id, fixture.lesson.quizId);
+  const [row] = await db
+    .select({ finalQuizId: courses.finalQuizId })
+    .from(courses)
+    .where(eq(courses.id, fixture.courseId));
+  const { attemptId } = await startFinalQuiz(member, { courseId: fixture.courseId });
+  const [key] = await db
+    .select({ questionId: questions.id, optionId: questionOptions.id })
+    .from(questionOptions)
+    .innerJoin(questions, eq(questionOptions.questionId, questions.id))
+    .where(and(eq(questions.quizId, row!.finalQuizId!), eq(questionOptions.isCorrect, true)))
+    .orderBy(questions.orderIndex)
+    .limit(1);
+  await saveQuizAnswer(member, { attemptId, ...key! });
+  await submitQuizAttempt(member, { attemptId });
+}
+
+/** [list completedCount, detail head completedCount, detail rows not
+ *  IN_PROGRESS] for one user — the three numbers that must agree. */
+async function completedNumbers(admin: Actor, userId: string, q: string) {
+  const page = await list(admin, { q });
+  const item = page.items.find((entry) => entry.id === userId);
+  const head = await getUserForCms(admin, { userId });
+  const record = await getLearnerRecordForStaff(admin, { userId });
+  return [
+    item?.completedCount,
+    head.completedCount,
+    record.courses.filter((course) => course.status !== "IN_PROGRESS").length,
+  ];
+}
+
+describe("completedCount — nilai berlaku setelah ulangi kursus (S5-06b)", () => {
+  it("list = detail head = detail rows across never-reset, reset-without-result, reset-with-one-result and reset-finished-again", async () => {
+    for (const [key, value] of [
+      ["score.lesson_weight", 60],
+      ["score.final_weight", 40],
+    ] as const) {
+      await pglite.query(
+        `insert into system_settings (key, value)
+         values ($1, $2::jsonb)
+         on conflict (key) do update set value = excluded.value`,
+        [key, JSON.stringify(value)],
+      );
+    }
+    const tk = token("cyc");
+    const admin = await newActor(`${tk}adm`, "ADMIN");
+    const editor = await newActor(`${tk}edt`, "EDITOR");
+    const member = await newActor(`${tk}p1`, "MEMBER");
+    const second = await newActor(`${tk}p2`, "MEMBER");
+    const confirm = { confirm: true };
+
+    // A1: never reset, finished → counted.
+    const a1 = await quizCourse(`${tk}a1`, member, editor);
+    await finishQuizCourse(member, a1);
+    // A2: never reset, one lesson result only → not counted.
+    const a2 = await quizCourse(`${tk}a2`, member, editor);
+    await doLessonQuiz(member, a2.lesson.id, a2.lesson.quizId);
+    // B: reset, cycle 2 without a result → the snapshot counts.
+    const b = await quizCourse(`${tk}b`, member, editor);
+    await finishQuizCourse(member, b);
+    await resetCourse(member, b.courseId, confirm);
+    // C: reset, cycle 2 holds one lesson result → the running cycle rules.
+    const c = await quizCourse(`${tk}c`, member, editor);
+    await finishQuizCourse(member, c);
+    await resetCourse(member, c.courseId, confirm);
+    await doLessonQuiz(member, c.lesson.id, c.lesson.quizId);
+    // D: reset, cycle 2 finished again → counted.
+    const d = await quizCourse(`${tk}d`, member, editor);
+    await finishQuizCourse(member, d);
+    await resetCourse(member, d.courseId, confirm);
+    await finishQuizCourse(member, d);
+
+    // A second participant in B: finishes, resets, scores lesson 1 in
+    // cycle 2 — must not move the first participant's number.
+    await enrollInCourse(second, b.courseId);
+    await finishQuizCourse(second, b);
+    await resetCourse(second, b.courseId, confirm);
+    await doLessonQuiz(second, b.lesson.id, b.lesson.quizId);
+
+    expect(await completedNumbers(admin, member.id, `${tk}p1`)).toEqual([3, 3, 3]);
+    const [listed, head, rows] = await completedNumbers(admin, second.id, `${tk}p2`);
+    expect([listed, head]).toEqual([rows, rows]);
+  });
+});
 
 describe("changeUserRole", () => {
   it("ADMIN → 403 BEFORE the body is parsed (an invalid body still answers 403)", async () => {
