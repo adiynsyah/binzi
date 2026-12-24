@@ -238,3 +238,25 @@ describe("mergeQuizRowsWithReports", () => {
     expect(merged).toHaveLength(4);
   });
 });
+
+describe("UserDetail — siklus (card S5-07 §8)", () => {
+  it("label 'Siklus ke-N' beside the status, and where the valid grade comes from", () => {
+    renderDetail({}, "ADMIN", {
+      record: {
+        ...record,
+        courses: [
+          { title: "Kursus Ulang", status: "COMPLETED", lessonCount: 2, completedLessons: 0, finalScore: 58, cycle: 2, effectiveCycle: 1 },
+        ],
+      },
+    });
+    const section = screen.getByRole("region", { name: "Progress kursus" });
+    expect(within(section).getByText("Siklus ke-2")).toBeTruthy();
+    expect(within(section).getByText("Nilai berlaku dari siklus 1")).toBeTruthy();
+  });
+
+  it("no label for a cycle-1 course", () => {
+    renderDetail();
+    const section = screen.getByRole("region", { name: "Progress kursus" });
+    expect(within(section).queryByText(/Siklus ke-/)).toBeNull();
+  });
+});

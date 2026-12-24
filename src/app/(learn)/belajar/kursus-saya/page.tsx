@@ -11,12 +11,25 @@ import { MyCourses } from "@/components/learn/my-courses";
 import { requireRole } from "@/lib/rbac";
 import { getMyCoursesPage } from "@/modules/progress/service";
 
-export default async function KursusSayaPage() {
+export default async function KursusSayaPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const actor = await requireRole("MEMBER");
-  const data = await getMyCoursesPage(actor);
+  const [data, params] = await Promise.all([getMyCoursesPage(actor), searchParams]);
+  // Card S5-07 (16a): `?direset={courseId}` after "Ulangi kursus". The
+  // banner shows only for a course of THIS actor that really is past
+  // cycle 1, and its cycle number is read from that course's DTO — an
+  // edited URL can at most hide the banner, never invent one.
+  const resetId = typeof params.direset === "string" ? params.direset : null;
+  const resetCourse =
+    resetId === null ? undefined : data.courses.find((course) => course.id === resetId);
+  const resetCycle =
+    resetCourse !== undefined && resetCourse.cycle > 1 ? resetCourse.cycle : null;
   return (
     <PageContainer className="pt-8">
-      <MyCourses data={data} />
+      <MyCourses data={data} resetCycle={resetCycle} />
     </PageContainer>
   );
 }
