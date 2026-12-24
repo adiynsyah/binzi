@@ -242,3 +242,5 @@ Commit lokal dulu, lalu `git restore` setelah setiap mutasi (pelajaran (uuuu)).
 - **Hook atribusi diluruskan, tidak dibuat (keputusan 3 Nov).** Pengaturan `attribution` sudah menjaga commit tanpa hook; contohnya, pesan commit PR #101 bersih.
 - **Major lewat `dependabot.yml`, bukan komentar.** Ignore lewat komentar tersimpan di GitHub dan tidak terlihat di repo. Pada usulan patch/minor, perintah itu justru mengunci major yang sedang dipakai (pelajaran (ssss)). Ignore berbasis rentang versi juga bisa ikut menahan security update paket itu. Selama belum di-unignore, gate tetap menangkap advisory high di radix-ui dan react-dom, karena keduanya dependensi produksi.
 - **Auto-memory dimatikan (3 Nov).** Tujuh berkas memori di mesin pemilik diarsipkan: empat sudah ada di `CLAUDE.md`, tiga sudah basi (satu bertentangan dengan aturan port 3100).
+
+<!-- C-15 uji b-2: PR ini tidak akan di-merge -->
