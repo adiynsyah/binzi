@@ -92,8 +92,13 @@ async function finishedCourse(context: BrowserContext, prefix: string) {
     7,
   );
   await completeLessonViaApi(context, course.lessons[1]!.id, course.lessons[1]!.quizId, 5);
-  await completeFinalViaApi(context, course.courseId, course.finalQuizId, 8);
-  return { ...course, title, lesson1Attempt };
+  const finalAttempt = await completeFinalViaApi(
+    context,
+    course.courseId,
+    course.finalQuizId,
+    8,
+  );
+  return { ...course, title, lesson1Attempt, finalAttempt };
 }
 
 /**
@@ -291,17 +296,19 @@ test("2. kunci di Postgres asli: reset menunggu kunci enrollment; reset admin si
     "Kursus ini belum selesai.",
   );
 
-  // (c) Owner correction 1: a staff reset of a cycle-1 attempt while a
-  // course reset holds the enrollment. The guard compares with the
+  // (c) Owner correction 1: a staff reset of cycle 1's FINAL attempt while
+  // a course reset holds the enrollment. The guard compares with the
   // reset_count the enrollment LOCK returns (after the commit) → 409; a
-  // value read before the lock would still say cycle 1 and reset it.
+  // value read before the lock would still say cycle 1 and reset it (the
+  // Final path has no other guard that could mask that — a lesson attempt
+  // would still be refused by the live-Final rule).
   const c = await finishedCourse(page.context(), "ukc");
   const staff = await whileEnrollmentLocked(
     c.courseId,
     member.email,
     "reset_count = reset_count + 1",
     () =>
-      adminContext.request.post(`/api/cms/reset-attempt/attempts/${c.lesson1Attempt}/reset`, {
+      adminContext.request.post(`/api/cms/reset-attempt/attempts/${c.finalAttempt}/reset`, {
         data: { reason: "Catatan sistem mendukung reset ini." },
       }),
   );
@@ -310,7 +317,7 @@ test("2. kunci di Postgres asli: reset menunggu kunci enrollment; reset admin si
     "Attempt ini dari siklus sebelumnya.",
   );
   const attempt = await withE2eDb(
-    (sql) => sql`select reset_at from quiz_attempts where id = ${c.lesson1Attempt}`,
+    (sql) => sql`select reset_at from quiz_attempts where id = ${c.finalAttempt}`,
   );
   expect(attempt[0]!.reset_at).toBeNull();
 });
