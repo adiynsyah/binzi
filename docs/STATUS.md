@@ -1,9 +1,86 @@
 # Status Proyek BINZI — catatan untuk melanjutkan di chat baru
 
-> Terakhir diperbarui: 24 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
+> Terakhir diperbarui: 25 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
 > Untuk melanjutkan: buka chat baru, unggah file ini + `docs/tasks/URUTAN-KERJA.md`, lalu pakai prompt di bagian paling bawah.
 
-## Pembaruan 24 Des 2026 — UAT 11 Des batal, C-12 di-merge, situs pindah ke `binzi.id` (baca ini dulu, lalu 5 Des, 2 Des, 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+## Pembaruan 25 Des 2026 — C-15 dan S5-07 di-merge, ulangi kursus lulus di Production (baca ini dulu, lalu 24 Des, 5 Des, 2 Des, 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+
+Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya.
+
+### Posisi
+- `main` = `80ac553` (#185). Migrasi terakhir **`0004_enrollment_cycles`** (binzi-dev ✓ 25 Des, sebelum merge). **Koreksi:** "migrasi terakhir tetap `0002`" di 24 Des, 5 Des, dan prompt lama keliru. `0003_course_cover` sudah ada sejak 1 Des (#164).
+- Next tetap **16.4.1**. Baseline Vitest **2247 tes / 174 berkas**.
+- Gate audit `main`: **2 excused / 0 blocking**. Isinya `better-auth` GHSA-q747-mqgr-4gh7 dan `parse5` GHSA-wp8c-jm64-5g84 (#180, pemilik 24 Des), `soakUntil` 2026-12-29, `expires` 2027-01-05. **Tebing: gate merah Rab 6 Jan 07.00 WIB** bila C-14 belum di-merge.
+- Urutan fitur pemilik (24 Des): **B3 ulangi kursus ✓** → S6-05 Tentang + legal (draf teks siap, menunggu keputusan) → Modul Artikel S4 (kartu S4-01 ditulis 25 Des). B4 (hapus akun + unduh data), B5 (filter katalog), dan Video R2 ditunda.
+- UAT internal belum dijadwalkan ulang.
+
+### Yang di-merge 24–25 Des
+
+| PR | Isi |
+|---|---|
+| #179 | STATUS 24 Des |
+| #180 | Pengecualian audit `better-auth` + `parse5` sampai C-14 (pemilik) |
+| #182 | C-15: e2e dilewati untuk perubahan docs saja |
+| #184 | Kartu S5-07 ulangi kursus (B3) |
+| #185 | S5-07 ulangi kursus: siklus, potret beku, riwayat nilai |
+
+### C-15 (#182) — e2e hanya bila kode berubah
+- Job `changes` membaca `git diff --name-only --no-renames` terhadap base. Daftar aman: `^docs/`, `\.md$`, `^\.github/audit-exceptions\.json$`. Job `e2e` memakai `needs: changes` dan `if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}`. Bila deteksi gagal, e2e tetap jalan (fail-open ke aman).
+- Job yang di-*skip* dihitung lulus oleh required check. Filter `paths` di level workflow **tidak** dipakai karena membuat check tertahan Pending dan PR tidak bisa di-merge.
+- `workflow_dispatch` ditambahkan untuk menjalankan CI penuh secara manual.
+- Bukti: run #436 (PR uji #181) → `changes` 4 s, `ci` 3 m 7 s, `e2e` skipped; PR #183 merge state CLEAN. PR docs kini ±3–5 menit (sebelumnya ±13).
+
+### S5-07 (#185) — ulangi kursus
+- **Migrasi `0004`** (aditif): `quiz_attempts.cycle int not null default 1` + `CHECK (cycle >= 1)`; tabel `enrollment_cycles` (potret beku satu siklus: rata quiz, skor Final, Nilai Akhir, status, `completed_at`, `reset_at`; `unique(enrollment_id, cycle)`, FK `on delete restrict`, `CHECK (cycle >= 1)`). Siklus berjalan = `reset_count + 1`.
+- **`POST /api/progress/courses/[courseId]/reset`**, satu transaksi: kunci enrollment `FOR UPDATE` → 409 bila belum selesai, ada attempt berjalan, atau ada laporan PENDING → potret dari nilai tersimpan → hapus `lesson_progress` → `reset_count + 1`. `quiz_attempts` tidak pernah dihapus. Body wajib `{ "confirm": true }`.
+- Semua pembacaan attempt "hidup" difilter siklus berjalan: gerbang quiz, halaman quiz, progres, Nilai Saya, rekam staf, laporan & reset attempt (modul `recovery`: satu reset admin per quiz **per siklus**, attempt siklus lama → 409 "Attempt ini dari siklus sebelumnya.").
+- **Nilai berlaku:** siklus berjalan begitu punya satu hasil; sebelum itu potret siklus sebelumnya. Satu fungsi (`effectiveCycleOf`) dipakai Nilai Saya dan rekam staf.
+- UI: blok "Ulangi kursus ini" + dialog (desktop, sheet mobile, centang wajib di keduanya), banner sukses dan chip "Siklus ke-N" di Kursus Saya, riwayat siklus + "Lihat rincian" di Nilai Saya, label siklus di CMS.
+- **Tinjauan Claude chat menemukan dua hal**, keduanya diperbaiki di PR yang sama:
+  1. *Race "Mulai quiz" vs "Ulangi kursus".* Start membaca siklus tanpa kunci. Bila reset commit di antara baca dan insert, attempt tercatat di siklus lama dan quiz macet permanen (start 500, reset 409). Perbaikan `301647f`: `insertAttemptInTx` mengunci enrollment `FOR SHARE` dan membandingkan `reset_count` sebelum insert → 409 "Kursus ini baru saja diulang. Muat ulang halaman." Tes Postgres asli (e2e 2(d)) + mutasi no. 15.
+  2. *Copy bertentangan.* "Nilai itu permanen karena quiz hanya sekali" di progres kursus → "Nilai itu tidak bisa diubah di siklus ini karena quiz hanya sekali." (`2d45d76`).
+- Koreksi tinjauan rencana (sebelum kode): siklus attempt dibandingkan dengan `reset_count` **sesudah** kunci; rata quiz potret memakai fungsi murni yang sama dengan submit Final (`lessonScoreAverage`, tanpa `round(avg())` SQL).
+- Verifikasi agent: e2e penuh 285 lulus / 30 dilewati; Vitest 2247; 15 mutasi merah; kode `main` lama di atas skema `0004` lulus (2195 tes + `tsc`).
+- **Production 25 Des** (pemilik, akun UAT Peserta Lima, kursus [DEMO]): dialog berangka benar (2 materi, 2 quiz, Nilai Akhir 24) → Kursus Saya banner + chip siklus 2 → quiz materi 1 siklus 2 (30) → Nilai Saya "—" berlaku + riwayat siklus 1 (rata 20, Final 30, Nilai Akhir 24 = 20×60% + 30×40% ✓). "Lihat rincian" materi 1 = 40, materi 2 = 0, Final 30 ✓. Quiz materi 1 dibuka ulang → hasil, tanpa tombol mulai ✓. Endpoint reset tanpa login → 401 (bukti kode baru aktif sebelum uji).
+- Empat penyimpangan desain diterima: centang wajib juga di sheet mobile (P1); eyebrow "KONFIRMASI" tidak dipasang; badge kartu setelah reset "Belum dimulai" (aturan badge yang ada); kotak blok 7k netral, bukan kuning.
+
+### Draf konten Tentang & legal (S6-05)
+- Claude chat menulis draf empat halaman (Tentang Kami, Syarat & Ketentuan, Kebijakan Privasi, Disclaimer medis) di Claude Docs **"Draf konten halaman Tentang & legal BINZI"**. Dasarnya desain 4a, 12c–12e, dikoreksi terhadap kode `2c108aa`, PRD §6.6/§8.4, dan **PP 33/2026** (pelaksana UU PDP, berlaku 16 Jan 2027).
+- Bagian "Soal penggunaan AI" di Tentang Kami dihapus atas permintaan pemilik (25 Des).
+- Bagian akhir draf berisi **6 keputusan + isian** → tugas pemilik no. 29.
+
+### Keputusan pemilik 24–25 Des
+1. Urutan fitur: B3 → S6-05 → Modul Artikel; B4, B5, Video R2 ditunda.
+2. E2e dilewati untuk PR docs saja (C-15), dengan opsi jalankan manual.
+3. S5-07: P1 centang wajib di mobile; P2 angka besar dari potret siklus sebelumnya sampai siklus baru punya nilai; P3 satu reset admin per quiz per siklus; P4 panel rincian dengan `aria-expanded`; P5 copy disetujui. Empat penyimpangan desain di atas diterima.
+4. Hitungan "selesai" di `/cms/pengguna` diperbaiki lewat kartu terpisah S5-06b, mengikuti aturan nilai berlaku (bukan di PR #185, di luar berkas kartu).
+5. Konten halaman legal: Claude chat membuat draf lebih dulu; tanpa bagian penggunaan AI.
+
+### Pelajaran 24–25 Des
+1. **Kunci di satu jalur tidak melindungi jalur lain yang membaca tanpa kunci.** Setiap tulisan yang bergantung pada nilai yang bisa diubah transaksi lain (di sini `reset_count`) membaca ulang nilai itu di bawah kunci, tepat sebelum menulis.
+2. **Insert ber-FK mengambil `FOR KEY SHARE` pada baris induk**: insert menunggu `FOR UPDATE` transaksi lain, tapi setelah menunggu tetap menulis nilai yang dibaca sebelumnya. Menunggu kunci ≠ membaca ulang.
+3. **Fitur yang mengubah aturan meninggalkan copy lama yang bertentangan** ("permanen", "bersifat final"). Saat meninjau, grep kata kunci aturan lama di `src/components` dan `src/app`.
+4. **Preview berbagi database dengan Production.** Jangan uji fitur yang mengubah data (reset) di Preview sebelum merge; uji setelah deploy di `binzi.id`.
+5. **Setelah insiden git agent** (`git checkout` saat memulihkan mutasi ikut membuang perubahan yang belum di-commit), Claude chat membandingkan head PR yang ditinjau dengan head baru. Bila selisihnya hanya perbaikan yang diminta, tidak ada yang hilang (lanjutan pelajaran 2 Nov (uuuu)).
+6. **Login di panel browser Claude:** kartu login mengisi email dan password tapi tidak menekan tombol, dan Claude terkunci dari halaman selama password terisi. Pemilik menekan "Masuk" sendiri, atau verifikasi dua klik dikerjakan pemilik di Chrome-nya.
+7. **Filter `paths` workflow + required check = PR tertahan Pending.** Skip di level job (`needs` + `if`) dihitung lulus.
+
+### Tugas pemilik (bukan kode)
+Tetap dari 24 Des no. 9, 25–28; 22 Nov no. 1–8; 28 Nov no. 11; 2 Des no. 18–21. Tambahan:
+
+29. **Enam keputusan di draf halaman legal** (bagian "Keputusan dan isian untuk pemilik"). Paling mendesak: usia minimal 18 tahun dan alamat email kontak (mis. `halo@binzi.id`, perlu MX penerus email di Vercel DNS; Claude chat bisa memandu). Sesudahnya: isian nama pengelola, tanggal terbit, region server Vercel/Supabase/Resend, tinjauan ahli gizi atas Disclaimer, dan pembacaan oleh orang yang paham hukum.
+30. **Lima keputusan Modul Artikel** sebelum S4-02/S4-03 (`docs/tasks/sprint-4/README.md`): gambar di isi, penanda rujukan, hitungan populer, artikel [DEMO] untuk UAT, daftar kategori final (K-04).
+31. **Hapus branch remote** `chore/c-15-*` dan `s5/s5-07-ulangi-kursus` bila belum terhapus otomatis.
+
+### Catatan untuk kartu berikutnya
+- **C-13 (Next 16.5.2) dan C-14 (`better-auth` 1.7.30 + `parse5` 8.1.1, hapus pengecualian #180)** mulai Sel 29 Des. Prompt dan tinjauan oleh Claude chat; C-14 sebelum Rab 6 Jan.
+- **S5-06b** (½ hari) bisa diselipkan kapan saja; tanpa migrasi.
+- **S4-01** siap (migrasi `0005` untuk seluruh modul artikel). Jalankan setelah atau di sela S6-05.
+- **B4 hapus akun:** `enrollment_cycles` memakai FK `on delete restrict` ke `enrollments`, jadi hapus akun harus menghapus potret siklus lebih dulu. Ekspor data harus memuat riwayat siklus.
+- **Reset menghapus detail `lesson_progress` siklus lama** (posisi video, waktu buka) sesuai PRD §11.4 no. 6. Bila penelitian butuh detail itu, perlu tabel arsip sebelum peserta penelitian.
+- Bawa pelajaran 25 Des no. 1–3.
+
+## Pembaruan 24 Des 2026 — UAT 11 Des batal, C-12 di-merge, situs pindah ke `binzi.id` (baca setelah 25 Des, lalu 5 Des, 2 Des, 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
 
 Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya.
 
@@ -2440,8 +2517,8 @@ Rencana disetujui, dengan lima tambahan berikut (hasil tinjauan C-02/C-03, belum
 Saya sedang membangun BINZI (platform belajar gizi) dengan Next.js 16 +
 AI coding agent (Claude Code). Terlampir docs/STATUS.md dan
 docs/tasks/URUTAN-KERJA.md dari repo saya — baca keduanya sebagai konteks.
-Baca bagian "Pembaruan 24 Des" di STATUS.md lebih dulu, lalu
-"Pembaruan 5 Des", "Pembaruan 2 Des", "Pembaruan 1 Des", "Pembaruan 30 Nov", "Pembaruan 28 Nov", "Pembaruan 22 Nov (sore)", "Pembaruan 22 Nov",
+Baca bagian "Pembaruan 25 Des" di STATUS.md lebih dulu, lalu
+"Pembaruan 24 Des", "Pembaruan 5 Des", "Pembaruan 2 Des", "Pembaruan 1 Des", "Pembaruan 30 Nov", "Pembaruan 28 Nov", "Pembaruan 22 Nov (sore)", "Pembaruan 22 Nov",
 "Pembaruan 21 Nov", "Pembaruan 20 Nov", "Pembaruan 19 Nov",
 "Pembaruan 16 Nov", "Pembaruan 14 Nov", "Pembaruan 11 Nov",
 "Pembaruan 10 Nov", "Pembaruan 9 Nov", "Pembaruan 8 Nov", "Pembaruan 7 Nov",
@@ -2456,19 +2533,22 @@ folder): baca kode, kartu, desain, dan branch PR dari sana (minta akses
 folder bila belum terbaca). Sandbox chat tidak bisa memasang paket npm,
 jadi tes tidak bisa diulang di sandbox; verifikasi tampilan dan alur bisa
 lewat browser bawaan aplikasi desktop terhadap npm run dev di mesin saya.
-Posisi terakhir (24 Des): A1–A8, B1, A9a, gladi A9b, A9c-1 … A9c-4 dan
-C-12 (#178) di-merge; situs Production pindah ke https://binzi.id (H-03,
-24 Des); email lewat mail.binzi.id. main = bc9c542; migrasi terakhir 0002;
-Next 16.4.1. UAT internal 11 Des batal — belum dijadwalkan ulang.
+Posisi terakhir (25 Des): A1–A8, B1, A9a, gladi A9b, A9c-1 … A9c-4,
+C-12 (#178), C-15 (#182) dan B3/S5-07 ulangi kursus (#185) di-merge; situs
+Production di https://binzi.id; email lewat mail.binzi.id. main = 80ac553;
+migrasi terakhir 0004; Next 16.4.1. UAT internal belum dijadwalkan ulang.
 Berikutnya:
-- C-13 Next 16.5.2 mulai Sel 29 Des (soak; STATUS 24 Des).
+- C-13 Next 16.5.2 dan C-14 better-auth + parse5 mulai Sel 29 Des;
+  C-14 sebelum Rab 6 Jan (tebing gate, STATUS 25 Des).
+- S6-05 Tentang + legal: draf teks di Claude Docs menunggu 6 keputusan
+  pemilik (tugas no. 29); lalu Modul Artikel S4 (kartu S4-01 siap).
 - Jadwal ulang UAT: gladi ulang singkat + akun P1–P4 (tugas no. 28).
-- Tugas pemilik: lihat "Tugas pemilik (bukan kode)" di 24 Des, 5 Des, 2 Des.
+- Tugas pemilik: lihat "Tugas pemilik (bukan kode)" di 25 Des, 24 Des, 5 Des, 2 Des.
 - Setelah UAT: putaran 2 (daftar di kartu A9c), lalu S2-02b → S1-05 →
   C-10 (video ke R2) sebelum peserta penelitian.
 Claude chat tidak menjalankan git yang mengubah keadaan di repo saya;
 baca dengan GIT_OPTIONAL_LOCKS=0, tinjau PR dari klon sendiri.
-Gate audit main: 0 excused / 0 blocking (audit lokal di awal sesi setelah jeda panjang). Uji lokal selalu dengan npm run dev:db.
+Gate audit main: 2 excused / 0 blocking (audit lokal di awal sesi setelah jeda panjang). Uji lokal selalu dengan npm run dev:db.
 Branch main diproteksi (wajib PR, check ci + e2e) — docs juga lewat PR.
 Setiap kartu ditinjau terhadap main sebelum sesinya; rencana agent ditinjau
 di chat; PR ditinjau dari branch-nya. Screenshot e2e diambil dengan

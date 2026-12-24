@@ -114,6 +114,8 @@ Tanggal mulai mengikuti soak 14 hari; tenggat mengikuti `expires` pengecualian a
 - [x] 👤 C-11 — hapus 4 pengecualian audit yang tidak lagi dipakai · *✅ PR #142 (19 Nov); patch dari Claude chat, tanpa sesi agent*
 - [x] 🤖 C-12 — `cross-spawn` 7.1.2 + hapus ketiga pengecualian (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f #176) · *Min 13 – Sab 19 Des (soak 14 hari); tebing gate Sen 21 Des 07.00 WIB (STATUS 1 Des dan 5 Des)* · *✅ PR #178 (17 Des), plus `vite` 8.4.1 untuk GHSA-p4f5-76q4-ffq7 (STATUS 24 Des)*
 - [ ] 🤖 C-13 — Next **16.5.2** (`next` + `eslint-config-next`) · *mulai Sel 29 Des (soak 14 hari dari rilis keamanan 15 Des); bukan lewat `next upgrade` (STATUS 24 Des, tugas pemilik no. 9)*
+- [ ] 🤖 C-14 — `better-auth` 1.7.30 + `parse5` 8.1.1, lalu hapus kedua pengecualian #180 (GHSA-q747-mqgr-4gh7, GHSA-wp8c-jm64-5g84) · *mulai Sel 29 Des; tebing gate Rab 6 Jan 07.00 WIB (`expires` 2027-01-05, STATUS 25 Des)*
+- [x] 🤖 C-15 — e2e dilewati untuk perubahan docs saja (job `changes` + `needs`, `workflow_dispatch`) · *✅ PR #182 (24 Des); PR docs ±3–5 menit, bukan ±13 (STATUS 25 Des)*
 
 Prasyarat Sprint 1 (tanpa tanggal tetap — sebelum S1-01, tanpa branch kartu lain yang terbuka):
 
@@ -164,7 +166,7 @@ Jadwal dan keputusannya di `STATUS.md` (bagian "Pembaruan 3 Nov", "Pembaruan 8 N
 
 ## Jalur UAT internal 11 Des — rencana 19 Nov
 
-Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 24 Des". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
+Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 25 Des". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
 
 **A. Wajib untuk UAT 11 Des** (urutan pengerjaan)
 
@@ -190,16 +192,21 @@ Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", b
 
 - [x] 🤖 **B1** · [S1-06](sprint-1/S1-06-media-library-dan-sampul.md) — media library + sampul kursus (24a–24d) · *✅ PR #164 (1 Des, satu hari); gambar di isi editor → S1-07b*
 - [ ] ~~🤖 **B2** · S6-03 — preview materi 1 tanpa login (7c)~~ · *tidak dibangun untuk UAT (keputusan 2 Des no. 2); copy beranda disesuaikan di A9c-4*
-- [ ] 🤖 **B3** · [S5-07](sprint-5/S5-07-ulangi-kursus.md) — ulangi kursus (7k, 16a, 16b) · *±3 hari; kartu ditulis 24 Des; migrasi aditif `0004` (siklus attempt + potret nilai)*
+- [x] 🤖 **B3** · [S5-07](sprint-5/S5-07-ulangi-kursus.md) — ulangi kursus (7k, 16a, 16b) · *✅ PR #185 (25 Des, satu putaran perbaikan); migrasi `0004` binzi-dev ✓; diverifikasi di Production ✓ (STATUS 25 Des)*
+  - [ ] 🤖 **B3b** · [S5-06b](sprint-5/S5-06b-hitungan-selesai-lintas-siklus.md) — hitungan "selesai" `/cms/pengguna` mengikuti nilai berlaku · *±½ hari; temuan PR #185*
 - [ ] 🤖 **B4** · S5-08 — hapus akun + unduh data (9e) · *±2 hari*
 - [ ] 🤖 **B5** · S6-04 — filter katalog level & durasi · *±½ hari*
 
 **Urutan tarik maju** — bila A dan B selesai lebih cepat dari jadwal, lanjut dari atas, selama perkiraannya selesai sebelum Sen 7 Des:
 
 1. Video R2 — 👤 H-04 → 🤖 S2-02b kontrol 29a + `PlayerEngine` → 🤖 S1-05 unggah video di CMS → 🤖 C-10 migrasi YouTube → R2 · *±5–6 hari; hanya bila H-04 sudah selesai; wajib sebelum peserta penelitian*
-2. 🤖 S6-05 — Tentang + halaman legal · *±2 hari, tergantung teks dari pemilik*
+2. 🤖 S6-05 — Tentang + halaman legal · *±2 hari; draf teks dari Claude chat siap 25 Des, menunggu 6 keputusan pemilik (STATUS 25 Des); kartu ditulis setelah teks final*
 3. 🤖 S6-06 — pencarian `/cari` · *±2 hari*
-4. 🤖 Modul artikel (S4) — CMS artikel, kategori/tag, halaman publik, SEO · *±6–7 hari*
+4. 🤖 Modul artikel (S4) — [rencana 4 kartu](sprint-4/README.md) · *±7 hari; urutan pemilik 24 Des: sesudah S6-05*
+   - [ ] 🤖 [S4-01](sprint-4/S4-01-fondasi-artikel-kategori-tag.md) — migrasi `0005` + CMS kategori & tag (23a–23d) · *±1,5 hari; kartu ditulis 25 Des*
+   - [ ] 🤖 S4-02 — CMS artikel: daftar, editor, kirim & terbitkan · *±2,5 hari; kartu belum ditulis*
+   - [ ] 🤖 S4-03 — halaman publik artikel + redirect 301 · *±2 hari; kartu belum ditulis*
+   - [ ] 🤖 S4-04 — SEO teknis, sitemap, "Artikel Terbaru" di beranda · *±1 hari; kartu belum ditulis*
 
 **Putaran 2** (setelah 11 Des, perkiraan awal–pertengahan Januari): sisa urutan tarik maju; audit log; pengaturan sistem; daftar quiz CMS; impor soal CSV; S1-01b; S1-02b; alur "perlu revisi" S1-08; C-08b; C-09; upgrade keamanan Next.js; sisa Fase 1.5.
 
@@ -223,4 +230,5 @@ Dikerjakan kamu bersama ahli gizi, **tidak menunggu** tahap di atas. Konten, buk
 - [x] **Jalur data demo ke binzi-dev** — diputuskan 16 Nov: konten ahli gizi belum ada, jadi akun demo dibuat manual dan kursus dipasang lewat kartu seed "[DEMO]" (`STATUS.md`, "Pembaruan 16 Nov", keputusan no. 3).
 - [x] **Penonton demo 20 Nov** — diputuskan 19 Nov: internal. Kursus "[DEMO]" boleh memakai konten yang belum ditinjau ahli gizi.
 - [x] **Target setelah demo 20 Nov batal** — dicatat 19 Nov: UAT internal Jum 11 Des, dua putaran (rencana di STATUS 19 Nov dan bagian "Jalur UAT internal 11 Des").
-- [ ] **Teks halaman Tentang dan legal** — dibutuhkan sebelum S6-05 (urutan tarik maju no. 2).
+- [ ] **Teks halaman Tentang dan legal** — dibutuhkan sebelum S6-05 (urutan tarik maju no. 2). Draf dari Claude chat siap 25 Des (Claude Docs "Draf konten halaman Tentang & legal BINZI"); tinggal 6 keputusan + isian di bagian akhirnya.
+- [ ] **Modul artikel: 5 keputusan sebelum S4-02/S4-03** — gambar di isi, penanda rujukan, hitungan populer, artikel [DEMO], daftar kategori final ([rencana S4](sprint-4/README.md)).
