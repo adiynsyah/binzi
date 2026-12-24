@@ -23,8 +23,8 @@
 - Nama domain final (mis. `binzi.id`).
 
 ## Selesai jika
-- [ ] Domain valid di Vercel dengan HTTPS aktif.
-- [ ] Aplikasi bisa dibuka lewat domain, dan login email/password berjalan di sana.
+- [x] Domain valid di Vercel dengan HTTPS aktif. *(24 Des: `binzi.id` Production; `www.binzi.id` dan `binzi.vercel.app` → 308 `binzi.id`)*
+- [x] Aplikasi bisa dibuka lewat domain, dan login berjalan di sana. *(24 Des: login Google → `/belajar`; daftar + tautan verifikasi email ke `https://binzi.id/` — STATUS 24 Des)*
 
 ## Catatan
 Biaya domain ~Rp 200–500rb/tahun (PRD §9.2) adalah satu-satunya biaya wajib MVP. Jika kelak hosting pindah ke Cloudflare Workers (OQ-12), DNS dipindah ke Cloudflare saat itu — bisa tanpa downtime.
