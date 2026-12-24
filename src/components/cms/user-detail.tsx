@@ -211,8 +211,20 @@ export function UserDetail({
                   <li key={index} className="border-b border-border-soft py-4 last:border-b-0 last:pb-0">
                     <div className="flex items-start justify-between gap-3">
                       <p className="wrap-anywhere min-w-0 font-bold text-text">{course.title}</p>
-                      <BadgeStatus status={COURSE_BADGE[course.status]} className="shrink-0" />
+                      {/* Card S5-07 §8: the cycle label only (16c — beside
+                          the status badge, never instead of it). */}
+                      <span className="flex shrink-0 flex-wrap justify-end gap-2">
+                        {course.cycle > 1 ? (
+                          <BadgeStatus status="siklus" cycle={course.cycle} />
+                        ) : null}
+                        <BadgeStatus status={COURSE_BADGE[course.status]} />
+                      </span>
                     </div>
+                    {course.effectiveCycle !== null ? (
+                      <p className="mt-1 text-sm text-text-muted">
+                        Nilai berlaku dari siklus {course.effectiveCycle}
+                      </p>
+                    ) : null}
                     <div className="mt-3 flex items-center gap-3">
                       <ProgressBar
                         value={course.completedLessons}

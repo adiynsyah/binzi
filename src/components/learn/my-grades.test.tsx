@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "../ui/test-env";
 
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -78,6 +78,9 @@ function courseDto(
       running: null,
     },
     nextStep: null,
+    cycle: 1,
+    effectiveFrom: null,
+    history: [],
     ...overrides,
   };
 }
@@ -86,7 +89,7 @@ function gradesPage(
   courses: GradeCourseDTO[],
   weights = { lessonPercent: 60, finalPercent: 40 },
 ): GradesPageDTO {
-  return { weights, courses };
+  return { weights, courses, hasRepeatedCourse: false };
 }
 
 describe("MyGrades — kosong (8f)", () => {
@@ -379,5 +382,94 @@ describe("MyGrades — terisi", () => {
     for (const node of screen.getAllByText("belum lulus", { exact: true })) {
       expect(node.className).toContain("sr-only");
     }
+  });
+});
+
+describe("MyGrades — kursus diulang (card S5-07, 16b)", () => {
+  const history = [
+    {
+      cycle: 1,
+      lessonAveragePercent: 88,
+      finalQuizScorePercent: 92,
+      finalScorePercent: 90,
+      at: "2026-08-28T03:00:00.000Z",
+      rows: [
+        { label: "1 · Materi satu", scorePercent: 85, submittedAt: "2026-08-20T03:00:00.000Z" },
+        { label: "Final Quiz", scorePercent: 92, submittedAt: "2026-08-28T03:00:00.000Z" },
+      ],
+    },
+  ];
+
+  it("intro only when a course was repeated", () => {
+    const { unmount } = render(<MyGrades data={gradesPage([courseDto("a")])} />);
+    expect(document.body.textContent).not.toContain("Nilai berlaku selalu dari siklus terakhir");
+    unmount();
+    render(
+      <MyGrades
+        data={{ ...gradesPage([courseDto("a", { cycle: 2, history })]), hasRepeatedCourse: true }}
+      />,
+    );
+    expect(document.body.textContent).toContain(
+      "Kursus yang diulang punya lebih dari satu siklus. Nilai berlaku selalu dari siklus terakhir; siklus sebelumnya tetap tercatat dan bisa dibuka.",
+    );
+  });
+
+  it("head: chip, 'siklus ke-N … · diulang N×', the running cycle's number as nilai berlaku", () => {
+    render(<MyGrades data={gradesPage([courseDto("a", { cycle: 2, finalScorePercent: 94, history })])} />);
+    const section = screen.getByRole("region", { name: /Kursus a/ });
+    expect(within(section).getByText("Siklus ke-2")).toBeTruthy();
+    expect(section.textContent).toContain("2 materi · siklus ke-2 selesai");
+    expect(section.textContent).toContain("· diulang 1×");
+    expect(section.textContent).toContain("Nilai berlaku94");
+    expect(section.textContent).toContain("Materi / Quiz · siklus ke-2");
+  });
+
+  it("before a cycle-2 result the header shows cycle 1's frozen grade", () => {
+    render(
+      <MyGrades
+        data={gradesPage([
+          courseDto("a", {
+            cycle: 2,
+            badge: "sedang-berjalan",
+            finalScorePercent: null,
+            nextStep: "materi",
+            lessons: [{ position: 1, title: "Materi satu", result: null }],
+            lockedCount: 1,
+            effectiveFrom: { cycle: 1, badge: "lulus", finalScorePercent: 90 },
+            history,
+          }),
+        ])}
+      />,
+    );
+    const section = screen.getByRole("region", { name: /Kursus a/ });
+    expect(section.textContent).toContain("Nilai berlaku · siklus 190");
+    expect(within(section).getByText("Lulus")).toBeTruthy();
+    // The table still lists the running cycle.
+    expect(section.textContent).toContain("belum");
+  });
+
+  it("history: one row per cycle; 'Lihat rincian' toggles that cycle's scores (aria-expanded) and has no review link", () => {
+    render(<MyGrades data={gradesPage([courseDto("a", { cycle: 2, history })])} />);
+    const historySection = screen.getByRole("region", { name: "Riwayat siklus sebelumnya" });
+    expect(historySection.textContent).toContain("Tidak dihitung sebagai nilai berlaku");
+    expect(historySection.textContent).toContain("Siklus 1 · rata quiz 88 · Final 92");
+    expect(historySection.textContent).toContain("90");
+    const toggle = within(historySection).getByRole("button", {
+      name: "Lihat rincian siklus 1 · Kursus a",
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(panel.hidden).toBe(true);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hidden).toBe(false);
+    expect(panel.textContent).toContain("1 · Materi satu");
+    expect(panel.textContent).toContain("85");
+    expect(within(panel).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  it("a never-repeated course has no history section", () => {
+    render(<MyGrades data={gradesPage([courseDto("a")])} />);
+    expect(screen.queryByRole("region", { name: "Riwayat siklus sebelumnya" })).toBeNull();
   });
 });

@@ -13,6 +13,7 @@
 import Link from "next/link";
 import { ArrowRight, Check, Lock } from "lucide-react";
 
+import { BadgeStatus } from "@/components/ui/badge-status";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { formatWibDate } from "@/lib/datetime";
@@ -24,6 +25,7 @@ import type {
 import type { ScoreWeights } from "@/modules/quiz/service";
 
 import { formatPlaybackClock } from "./playback-clock";
+import { RestartCourse } from "./restart-course";
 
 export type CourseProgressProps = {
   progres: Extract<CourseProgressPageDTO, { state: "progres" }>;
@@ -396,8 +398,8 @@ function Ringkasan({
         <div className="rounded-card border border-border bg-surface-2 p-5">
           <p className="text-sm text-text-muted">
             Nilai di bawah batas lulus tidak mengunci apa pun — materi tetap
-            tercatat selesai dan Anda boleh lanjut. Nilai itu permanen
-            karena quiz hanya sekali.
+            tercatat selesai dan Anda boleh lanjut. Nilai itu tidak bisa
+            diubah di siklus ini karena quiz hanya sekali.
           </p>
         </div>
       ) : null}
@@ -419,6 +421,10 @@ export function CourseProgress({ progres, weights }: CourseProgressProps) {
     <>
       <header>
         <p className={EYEBROW_CLASS}>Belajar / Kursus Saya</p>
+        {progres.cycle > 1 ? (
+          // Card S5-07 (16c): the cycle chip while reset_count > 0.
+          <BadgeStatus status="siklus" cycle={progres.cycle} className="mt-2" />
+        ) : null}
         <h1 className="mt-2 wrap-anywhere text-[25px] font-black leading-[1.14] tracking-[-0.022em] text-text sm:text-[32px] sm:leading-[1.16] sm:tracking-[-0.024em]">
           {progres.course.title}
         </h1>
@@ -457,8 +463,18 @@ export function CourseProgress({ progres, weights }: CourseProgressProps) {
             </div>
           ) : null}
         </div>
-        <aside className="w-full lg:w-80 lg:shrink-0">
+        <aside className="flex w-full flex-col gap-4 lg:w-80 lg:shrink-0">
           <Ringkasan progres={progres} weights={weights} />
+          {progres.restart !== null ? (
+            <RestartCourse
+              courseId={progres.course.id}
+              courseTitle={progres.course.title}
+              cycle={progres.cycle}
+              lessonCount={progres.lessonCount}
+              lessonQuizCount={progres.restart.lessonQuizCount}
+              finalScorePercent={progres.finalScorePercent}
+            />
+          ) : null}
         </aside>
       </div>
     </>

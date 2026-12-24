@@ -6,6 +6,11 @@ import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { CourseProgress } from "./course-progress";
+
+// Card S5-07: RestartCourse (client) needs a router.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }),
+}));
 import type {
   CourseProgressLessonDTO,
   CourseProgressPageDTO,
@@ -69,6 +74,8 @@ function progresDto(
     gradedLessonCount: 4,
     hasFailedLesson: false,
     finalScorePercent: null,
+    cycle: 1,
+    restart: null,
     ...overrides,
   };
 }
@@ -296,7 +303,7 @@ describe("CourseProgress — ringkasan (8c kanan)", () => {
 
     expect(
       screen.getByText(
-        "Nilai di bawah batas lulus tidak mengunci apa pun — materi tetap tercatat selesai dan Anda boleh lanjut. Nilai itu permanen karena quiz hanya sekali.",
+        "Nilai di bawah batas lulus tidak mengunci apa pun — materi tetap tercatat selesai dan Anda boleh lanjut. Nilai itu tidak bisa diubah di siklus ini karena quiz hanya sekali.",
       ),
     ).toBeTruthy();
   });
@@ -415,5 +422,34 @@ describe("CourseProgress — quiz berjalan (A9c-2)", () => {
         .getByRole("link", { name: /Lihat hasil Final Quiz/ })
         .getAttribute("href"),
     ).toBe("/belajar/kursus-x/final-quiz");
+  });
+});
+
+describe("CourseProgress — ulangi kursus (card S5-07)", () => {
+  it("a finished course shows the 'Ulangi kursus ini' block; a running one does not", () => {
+    render(
+      <CourseProgress
+        progres={progresDto({
+          badge: "lulus",
+          completedLessonCount: 8,
+          finalScorePercent: 90,
+          restart: { lessonQuizCount: 8 },
+        })}
+        weights={WEIGHTS_70_30}
+      />,
+    );
+    const block = screen.getByRole("region", { name: "Ulangi kursus ini" });
+    expect(within(block).getByRole("button", { name: "Ulangi kursus" })).toBeTruthy();
+    cleanup();
+    render(<CourseProgress progres={progresDto()} weights={WEIGHTS_70_30} />);
+    expect(screen.queryByRole("region", { name: "Ulangi kursus ini" })).toBeNull();
+  });
+
+  it("the cycle chip shows from cycle 2 on", () => {
+    render(<CourseProgress progres={progresDto({ cycle: 2 })} weights={WEIGHTS_70_30} />);
+    expect(screen.getByText("Siklus ke-2")).toBeTruthy();
+    cleanup();
+    render(<CourseProgress progres={progresDto()} weights={WEIGHTS_70_30} />);
+    expect(screen.queryByText(/Siklus ke-/)).toBeNull();
   });
 });

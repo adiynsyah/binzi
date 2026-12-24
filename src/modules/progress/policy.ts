@@ -169,3 +169,17 @@ export function courseLessonStatus(
   if (opened) return "sedang-dipelajari";
   return "belum-mulai";
 }
+
+/**
+ * The lesson-quiz average of the Nilai Akhir formula (PRG-05), ONE pure
+ * function for both writers (card S5-07 owner correction 2): the Final
+ * submit (recordFinalQuizResult) and the course-reset snapshot. The plain
+ * arithmetic mean of the stored lesson scores, UNROUNDED — each caller
+ * decides how the value is stored. An empty list has no average (null).
+ * The callers decide what a NULL score means BEFORE calling (the submit
+ * fails loud, the snapshot skips it), so this takes numbers only.
+ */
+export function lessonScoreAverage(scores: readonly number[]): number | null {
+  if (scores.length === 0) return null;
+  return scores.reduce((total, score) => total + score, 0) / scores.length;
+}

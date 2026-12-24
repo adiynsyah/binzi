@@ -24,6 +24,7 @@ import type { Db } from "@/db/client";
 import { db } from "@/db";
 import {
   courses,
+  enrollmentCycles,
   enrollments,
   enrollmentStatusEnum,
   lessonProgress,
@@ -31,6 +32,7 @@ import {
   mediaAssets,
   progressStatusEnum,
   questions,
+  quizAttemptReports,
   quizAttempts,
   quizzes,
   videoStatusEnum,
@@ -190,6 +192,17 @@ export async function selectMyCourses(
       lessonCount: lessonCountSql,
       completedLessonCount: completedLessonCountSql,
       finalScorePercent: enrollments.finalScorePercent,
+      // Card S5-07: the cycle chip + the previous cycle's frozen Nilai
+      // Akhir ("Siklus {N−1} · Nilai Akhir {x}"). Hand-qualified outer
+      // reference (file header); the newest snapshot is cycle reset_count.
+      resetCount: enrollments.resetCount,
+      previousCycleFinalScorePercent: sql<string | null>`
+        (
+          select ec.final_score_percent from ${enrollmentCycles} as ec
+          where ec.enrollment_id = enrollments.id
+            and ec.cycle = enrollments.reset_count
+        )
+      `,
       completedAt: enrollments.completedAt,
       enrolledAt: enrollments.enrolledAt,
       updatedAt: enrollments.updatedAt,
@@ -380,6 +393,8 @@ export async function selectEnrollmentForCourse(
    *  + the activity stamp — ringkasan fields, rounded by the serializer. */
   finalScorePercent: string | null;
   updatedAt: Date;
+  /** Card S5-07: the running cycle is resetCount + 1. */
+  resetCount: number;
 } | undefined> {
   const rows = await executor
     .select({
@@ -388,6 +403,7 @@ export async function selectEnrollmentForCourse(
       status: enrollments.status,
       finalScorePercent: enrollments.finalScorePercent,
       updatedAt: enrollments.updatedAt,
+      resetCount: enrollments.resetCount,
     })
     .from(enrollments)
     .where(
@@ -458,6 +474,8 @@ export async function selectRunningAttemptsForCourse(
   executor: DbOrTx,
   actorId: string,
   courseId: string,
+  /** Card S5-07: the running cycle (reset_count + 1). */
+  cycle: number,
 ): Promise<RunningAttemptRow[]> {
   return executor
     .select({
@@ -485,9 +503,22 @@ export async function selectRunningAttemptsForCourse(
         eq(quizAttempts.userId, actorId),
         eq(quizAttempts.status, "IN_PROGRESS"),
         sql`${quizAttempts.resetAt} is null`,
+        // Card S5-07: defense in depth — a course reset is refused while an
+        // attempt runs, so an older cycle can never hold an IN_PROGRESS row.
+        eq(quizAttempts.cycle, cycle),
         sql`(${lessons.id} is not null or ${courses.id} is not null)`,
       ),
     );
+}
+
+/** Card S5-07: how many lessons of the course carry a quiz — the restart
+ *  dialog's real number ("{n} quiz materi"). */
+export async function countCourseLessonQuizzes(courseId: string): Promise<number> {
+  const rows = await db
+    .select({ count: sql<number>`count(*)`.mapWith(Number) })
+    .from(lessons)
+    .where(and(eq(lessons.courseId, courseId), sql`${lessons.quizId} is not null`));
+  return rows[0]?.count ?? 0;
 }
 
 /**
@@ -703,6 +734,8 @@ export async function upsertLessonVideoProgress(
 export async function selectOpenLessonQuiz(
   lessonId: string,
   actorId: string,
+  /** Card S5-07: only the running cycle's attempt is "the" attempt. */
+  cycle: number,
 ): Promise<OpenQuizRow | undefined> {
   const rows = await db
     .select({
@@ -722,6 +755,7 @@ export async function selectOpenLessonQuiz(
         eq(quizAttempts.quizId, quizzes.id),
         eq(quizAttempts.userId, actorId),
         sql`${quizAttempts.resetAt} is null`,
+        eq(quizAttempts.cycle, cycle),
       ),
     )
     .leftJoin(
@@ -1043,6 +1077,10 @@ export async function selectEnrollmentFinalResult(
 
 /** The grades enrollment SELECT's row shape (card S5-03 §1). */
 export type GradeEnrollmentRow = {
+  /** Card S5-07: keys the cycle snapshots + old-cycle attempts. */
+  enrollmentId: string;
+  /** Card S5-07: running cycle = resetCount + 1. */
+  resetCount: number;
   courseId: string;
   courseSlug: string;
   courseTitle: string;
@@ -1067,6 +1105,8 @@ export async function selectGradeEnrollments(
 ): Promise<GradeEnrollmentRow[]> {
   return executor
     .select({
+      enrollmentId: enrollments.id,
+      resetCount: enrollments.resetCount,
       courseId: courses.id,
       courseSlug: courses.slug,
       courseTitle: courses.title,
@@ -1140,4 +1180,252 @@ export async function selectGradeLessonRows(
     )
     .where(inArray(lessons.courseId, courseIds))
     .orderBy(asc(lessons.courseId), asc(lessons.orderIndex), asc(lessons.id));
+}
+
+/** One frozen cycle snapshot as the grades page reads it (card S5-07). */
+export type EnrollmentCycleRow = {
+  enrollmentId: string;
+  cycle: number;
+  /** NUMERIC strings as stored — rounded by the display DTO. */
+  lessonAveragePercent: string | null;
+  finalQuizScorePercent: string | null;
+  finalScorePercent: string | null;
+  status: (typeof enrollmentStatusEnum.enumValues)[number];
+  completedAt: Date | null;
+  resetAt: Date;
+};
+
+/**
+ * The snapshots of the given enrollments (card S5-07), newest cycle first.
+ * Ownership: the enrollment ids come from selectGradeEnrollments (already
+ * `user_id = actor`) AND the join re-checks the owner here (anti-IDOR in
+ * two layers).
+ */
+export async function selectEnrollmentCycles(
+  executor: DbOrTx,
+  actorId: string,
+  enrollmentIds: string[],
+): Promise<EnrollmentCycleRow[]> {
+  return executor
+    .select({
+      enrollmentId: enrollmentCycles.enrollmentId,
+      cycle: enrollmentCycles.cycle,
+      lessonAveragePercent: enrollmentCycles.lessonAveragePercent,
+      finalQuizScorePercent: enrollmentCycles.finalQuizScorePercent,
+      finalScorePercent: enrollmentCycles.finalScorePercent,
+      status: enrollmentCycles.status,
+      completedAt: enrollmentCycles.completedAt,
+      resetAt: enrollmentCycles.resetAt,
+    })
+    .from(enrollmentCycles)
+    .innerJoin(enrollments, eq(enrollments.id, enrollmentCycles.enrollmentId))
+    .where(
+      and(
+        eq(enrollments.userId, actorId),
+        inArray(enrollmentCycles.enrollmentId, enrollmentIds),
+      ),
+    )
+    .orderBy(asc(enrollmentCycles.enrollmentId), desc(enrollmentCycles.cycle));
+}
+
+// --------------------------------------------------------------------------
+// Ulangi kursus (card S5-07 decision 4). ONE transaction in the service;
+// every statement below runs on its `tx`. The attempt/recovery modules own
+// quiz_attempts and quiz_attempt_reports — this module only READS them
+// here (the recovery service already imports this module's service, so
+// going through it would be a circular import).
+// --------------------------------------------------------------------------
+
+/**
+ * Step 1: the actor's enrollment for a PUBLISHED course, locked FOR UPDATE.
+ * Every miss (unknown course, unpublished, not enrolled) is `undefined` →
+ * the SAME 404 as the enroll route. A concurrent second reset waits here
+ * and then reads the first one's committed row (IN_PROGRESS → 409).
+ */
+export async function lockEnrollmentForReset(
+  tx: DbTx,
+  actorId: string,
+  courseId: string,
+): Promise<
+  | {
+      id: string;
+      status: (typeof enrollmentStatusEnum.enumValues)[number];
+      resetCount: number;
+      finalScorePercent: string | null;
+      completedAt: Date | null;
+      courseSlug: string;
+      finalQuizId: string | null;
+      firstLessonSlug: string | null;
+    }
+  | undefined
+> {
+  const rows = await tx
+    .select({
+      id: enrollments.id,
+      status: enrollments.status,
+      resetCount: enrollments.resetCount,
+      finalScorePercent: enrollments.finalScorePercent,
+      completedAt: enrollments.completedAt,
+      courseSlug: courses.slug,
+      finalQuizId: courses.finalQuizId,
+      firstLessonSlug: firstLessonSlugSql,
+    })
+    .from(enrollments)
+    .innerJoin(courses, eq(courses.id, enrollments.courseId))
+    .where(
+      and(
+        eq(enrollments.userId, actorId),
+        eq(enrollments.courseId, courseId),
+        eq(courses.status, "PUBLISHED"),
+      ),
+    )
+    .limit(1)
+    .for("update", { of: enrollments });
+  return rows[0];
+}
+
+/** The quizzes of ONE course: its lessons' quiz ids plus the Final. */
+const courseQuizIdsSql = (courseId: string) => sql`(
+  select l.quiz_id from ${lessons} as l
+  where l.course_id = ${courseId} and l.quiz_id is not null
+  union all
+  select c.final_quiz_id from ${courses} as c
+  where c.id = ${courseId} and c.final_quiz_id is not null
+)`;
+
+/** Step 3a: does the actor have a live IN_PROGRESS attempt in the course? */
+export async function courseHasRunningAttempt(
+  tx: DbTx,
+  actorId: string,
+  courseId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: quizAttempts.id })
+    .from(quizAttempts)
+    .where(
+      and(
+        eq(quizAttempts.userId, actorId),
+        eq(quizAttempts.status, "IN_PROGRESS"),
+        sql`${quizAttempts.resetAt} is null`,
+        sql`${quizAttempts.quizId} in ${courseQuizIdsSql(courseId)}`,
+      ),
+    )
+    .limit(1);
+  return rows.length === 1;
+}
+
+/** Step 3b: does the actor have a PENDING report on an attempt of the
+ *  course (S3-03)? Filtered by the report's AND the attempt's owner. */
+export async function courseHasPendingReport(
+  tx: DbTx,
+  actorId: string,
+  courseId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: quizAttemptReports.id })
+    .from(quizAttemptReports)
+    .innerJoin(quizAttempts, eq(quizAttempts.id, quizAttemptReports.attemptId))
+    .where(
+      and(
+        eq(quizAttemptReports.userId, actorId),
+        eq(quizAttempts.userId, actorId),
+        eq(quizAttemptReports.status, "PENDING"),
+        sql`${quizAttempts.quizId} in ${courseQuizIdsSql(courseId)}`,
+      ),
+    )
+    .limit(1);
+  return rows.length === 1;
+}
+
+/**
+ * Step 4's Final score: the cycle's finished, not-reset Final attempt —
+ * the highest attempt number if a reset ever left two behind (the
+ * getGradesPage rule). `null` when there is none.
+ */
+export async function selectCycleFinalAttemptScore(
+  tx: DbTx,
+  input: { actorId: string; quizId: string; cycle: number },
+): Promise<string | null> {
+  const rows = await tx
+    .select({ scorePercent: quizAttempts.scorePercent })
+    .from(quizAttempts)
+    .where(
+      and(
+        eq(quizAttempts.userId, input.actorId),
+        eq(quizAttempts.quizId, input.quizId),
+        eq(quizAttempts.cycle, input.cycle),
+        sql`${quizAttempts.resetAt} is null`,
+        inArray(quizAttempts.status, ["SUBMITTED", "EXPIRED"]),
+      ),
+    )
+    .orderBy(desc(quizAttempts.attemptNumber))
+    .limit(1);
+  return rows[0]?.scorePercent ?? null;
+}
+
+/** Step 4: the frozen snapshot. UNIQUE(enrollment_id, cycle) is the last
+ *  guard (unreachable behind the step-1 lock). */
+export async function insertEnrollmentCycle(
+  tx: DbTx,
+  input: {
+    enrollmentId: string;
+    cycle: number;
+    lessonAveragePercent: string | null;
+    finalQuizScorePercent: string | null;
+    finalScorePercent: string | null;
+    status: (typeof enrollmentStatusEnum.enumValues)[number];
+    completedAt: Date | null;
+    resetAt: Date;
+  },
+): Promise<void> {
+  await tx.insert(enrollmentCycles).values(input);
+}
+
+/** Step 5: empty the enrollment's lesson_progress (PRD §11.4 no. 6). The
+ *  actor's id rides along (anti-IDOR in the write). quiz_attempts are
+ *  NEVER deleted. */
+export async function deleteEnrollmentLessonProgress(
+  tx: DbTx,
+  input: { enrollmentId: string; actorId: string },
+): Promise<void> {
+  await tx
+    .delete(lessonProgress)
+    .where(
+      and(
+        eq(lessonProgress.enrollmentId, input.enrollmentId),
+        eq(lessonProgress.userId, input.actorId),
+      ),
+    );
+}
+
+/** Step 6: the enrollment starts the next cycle. Typed update (updated_at
+ *  moves — the course rises in Kursus Saya); enrolled_at and
+ *  total_seconds_spent are untouched. Returns the NEW reset_count. */
+export async function startNextEnrollmentCycle(
+  tx: DbTx,
+  input: { enrollmentId: string; actorId: string },
+): Promise<number> {
+  const rows = await tx
+    .update(enrollments)
+    .set({
+      resetCount: sql`${enrollments.resetCount} + 1`,
+      status: "IN_PROGRESS",
+      progressPercent: "0",
+      finalScorePercent: null,
+      completedAt: null,
+      lastLessonId: null,
+    })
+    .where(
+      and(
+        eq(enrollments.id, input.enrollmentId),
+        eq(enrollments.userId, input.actorId),
+      ),
+    )
+    .returning({ resetCount: enrollments.resetCount });
+  const row = rows[0];
+  if (!row) {
+    // Unreachable: the row is locked by step 1 of the same transaction.
+    throw new Error("progress queries: reset update without an enrollment");
+  }
+  return row.resetCount;
 }

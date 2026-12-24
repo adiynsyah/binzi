@@ -619,11 +619,41 @@ export type GradeCourseDTO = {
     running: { timeUp: boolean } | null;
   } | null;
   nextStep: "materi" | "final" | null;
+  /** Card S5-07: the running cycle; the chip shows while > 1. */
+  cycle: number;
+  /** Card S5-07 (§6.3.3, 16a note): non-null exactly while the running
+   *  cycle has no result yet — the header's number + badge then come from
+   *  this frozen snapshot ("nilai berlaku · siklus {cycle}"); the table
+   *  still lists the running cycle. */
+  effectiveFrom: {
+    cycle: number;
+    badge: "sedang-berjalan" | "selesai" | "lulus";
+    finalScorePercent: number | null;
+  } | null;
+  /** Card S5-07 (16b): every closed cycle, newest first. Scores only — no
+   *  review link for an old cycle (card "Bukan lingkup"). */
+  history: GradeCycleHistoryDTO[];
+};
+
+/** One closed cycle in "Riwayat siklus sebelumnya" (card S5-07, 16b). */
+export type GradeCycleHistoryDTO = {
+  cycle: number;
+  /** Math.round of the frozen snapshot values. */
+  lessonAveragePercent: number | null;
+  finalQuizScorePercent: number | null;
+  finalScorePercent: number | null;
+  /** completed_at of that cycle (reset time if it never completed). */
+  at: string;
+  /** "Lihat rincian": that cycle's quiz scores (floored), outline order,
+   *  Final last. */
+  rows: { label: string; scorePercent: number; submittedAt: string | null }[];
 };
 
 export type GradesPageDTO = {
   weights: FinalScoreWeightsDTO;
   courses: GradeCourseDTO[];
+  /** Card S5-07: the 16b intro sentence shows only when true. */
+  hasRepeatedCourse: boolean;
 };
 
 /**
@@ -632,6 +662,19 @@ export type GradesPageDTO = {
  * from another module's files, so it stays runnable without a database).
  */
 export type GradeCourseRow = {
+  enrollmentId: string;
+  /** Card S5-07: running cycle (reset_count + 1). */
+  cycle: number;
+  /** Card S5-07: closed-cycle snapshots, NEWEST first. */
+  previousCycles: {
+    cycle: number;
+    lessonAveragePercent: string | null;
+    finalQuizScorePercent: string | null;
+    finalScorePercent: string | null;
+    status: "IN_PROGRESS" | "COMPLETED" | "PASSED";
+    completedAt: Date | null;
+    resetAt: Date;
+  }[];
   courseId: string;
   courseTitle: string;
   lessonCount: number;
@@ -668,6 +711,109 @@ export type GradeFinalAttemptInput = {
   isPassed: boolean | null;
   submittedAt: Date | null;
 };
+
+/** One finished attempt of a CLOSED cycle (card S5-07 "Lihat rincian"). */
+export type GradeCycleAttemptInput = {
+  cycle: number;
+  quizId: string;
+  scorePercent: string | null;
+  submittedAt: Date | null;
+};
+
+function statusBadge(
+  status: "IN_PROGRESS" | "COMPLETED" | "PASSED",
+): "sedang-berjalan" | "selesai" | "lulus" {
+  return status === "PASSED"
+    ? "lulus"
+    : status === "COMPLETED"
+      ? "selesai"
+      : "sedang-berjalan";
+}
+
+/**
+ * "Nilai berlaku" (card S5-07 decision 5, PRD §6.3.3) — ONE rule for Nilai
+ * Saya AND the staff record: the running cycle is the valid one as soon as
+ * it holds a single finished quiz result; before that, the newest frozen
+ * snapshot is. Cycle 1 (no snapshot) is always its own valid cycle. A
+ * snapshot's Nilai Akhir is taken AS STORED — never recomputed.
+ */
+export function effectiveCycleOf(
+  course: Pick<GradeCourseRow, "previousCycles">,
+  runningHasResult: boolean,
+): GradeCourseRow["previousCycles"][number] | null {
+  if (runningHasResult) return null;
+  return course.previousCycles[0] ?? null;
+}
+
+/** Does the running cycle hold any finished result? Lesson results come
+ *  from lesson_progress (emptied by the reset), the Final from the running
+ *  cycle's attempt — so both are running-cycle-only by construction. */
+function runningCycleHasResult(
+  course: GradeCourseRow,
+  finalAttempts: ReadonlyMap<string, GradeFinalAttemptInput>,
+): boolean {
+  return (
+    course.lessons.some((lesson) => lesson.result !== null) ||
+    (course.finalQuizId !== null && finalAttempts.has(course.finalQuizId))
+  );
+}
+
+function roundedOrNull(value: string | null): number | null {
+  return value === null ? null : Math.round(Number(value));
+}
+
+/** 16b history rows from the snapshots + that cycle's attempts. A quiz
+ *  that is no longer part of the course (lesson removed) has no label to
+ *  show and is left out of the rincian — the frozen snapshot numbers stay
+ *  intact either way. */
+function toCycleHistory(
+  course: GradeCourseRow,
+  cycleAttempts: readonly GradeCycleAttemptInput[],
+): GradeCycleHistoryDTO[] {
+  const positionByQuiz = new Map<string, { position: number; title: string }>();
+  for (const lesson of course.lessons) {
+    if (lesson.quizId !== null) {
+      positionByQuiz.set(lesson.quizId, {
+        position: lesson.position,
+        title: lesson.title,
+      });
+    }
+  }
+  return course.previousCycles.map((snapshot) => {
+    const attempts = cycleAttempts.filter((row) => row.cycle === snapshot.cycle);
+    const lessonRows: { position: number; row: GradeCycleHistoryDTO["rows"][number] }[] = [];
+    let finalRow: GradeCycleHistoryDTO["rows"][number] | null = null;
+    for (const attempt of attempts) {
+      const row = {
+        scorePercent: Math.floor(Number(attempt.scorePercent ?? 0)),
+        submittedAt:
+          attempt.submittedAt === null ? null : attempt.submittedAt.toISOString(),
+      };
+      if (attempt.quizId === course.finalQuizId) {
+        finalRow = { label: "Final Quiz", ...row };
+        continue;
+      }
+      const lesson = positionByQuiz.get(attempt.quizId);
+      if (lesson === undefined) continue;
+      lessonRows.push({
+        position: lesson.position,
+        row: { label: `${lesson.position} · ${lesson.title}`, ...row },
+      });
+    }
+    lessonRows.sort((a, b) => a.position - b.position);
+    return {
+      cycle: snapshot.cycle,
+      lessonAveragePercent: roundedOrNull(snapshot.lessonAveragePercent),
+      finalQuizScorePercent: roundedOrNull(snapshot.finalQuizScorePercent),
+      finalScorePercent: roundedOrNull(snapshot.finalScorePercent),
+      at: (snapshot.completedAt ?? snapshot.resetAt).toISOString(),
+      rows: [
+        ...lessonRows.map((entry) => entry.row),
+        ...(finalRow === null ? [] : [finalRow]),
+      ],
+    };
+  });
+}
 
 /** FK-guaranteed settings lookup — a miss is corrupt data, not a UX case
  *  (the S5-02 stance: fail loud, never render a grade without its policy). */
@@ -722,9 +868,15 @@ export function toGradesPageDTO(input: {
   /** SERVER clock from the service — this function stays pure. */
   now: Date;
   weights: FinalScoreWeightsDTO;
+  /** Card S5-07: closed-cycle attempts per enrollment id. */
+  cycleAttempts: ReadonlyMap<string, readonly GradeCycleAttemptInput[]>;
 }): GradesPageDTO {
   const courses: GradeCourseDTO[] = [];
   for (const course of input.courses) {
+    const effective = effectiveCycleOf(
+      course,
+      runningCycleHasResult(course, input.finalAttempts),
+    );
     const inProgress = course.enrollmentStatus === "IN_PROGRESS";
     const finalSettings =
       course.finalQuizId !== null
@@ -787,8 +939,11 @@ export function toGradesPageDTO(input: {
       }
     }
 
-    // Decision 3: no result anywhere → the course is not a grade yet.
-    if (lessonScores.length === 0 && final?.result == null) continue;
+    // Decision 3: no result anywhere → the course is not a grade yet —
+    // unless an earlier cycle's snapshot is the valid grade (card S5-07).
+    if (lessonScores.length === 0 && final?.result == null && effective === null) {
+      continue;
+    }
 
     const lessonAveragePercent =
       lessonScores.length > 0
@@ -802,12 +957,7 @@ export function toGradesPageDTO(input: {
       id: course.courseId,
       title: course.courseTitle,
       lessonCount: course.lessonCount,
-      badge:
-        course.enrollmentStatus === "PASSED"
-          ? "lulus"
-          : course.enrollmentStatus === "COMPLETED"
-            ? "selesai"
-            : "sedang-berjalan",
+      badge: statusBadge(course.enrollmentStatus),
       meta: inProgress
         ? {
             kind: "terakhir-diakses",
@@ -830,9 +980,26 @@ export function toGradesPageDTO(input: {
           ? ("final" as const)
           : ("materi" as const)
         : null,
+      cycle: course.cycle,
+      effectiveFrom:
+        effective === null
+          ? null
+          : {
+              cycle: effective.cycle,
+              badge: statusBadge(effective.status),
+              finalScorePercent: roundedOrNull(effective.finalScorePercent),
+            },
+      history: toCycleHistory(
+        course,
+        input.cycleAttempts.get(course.enrollmentId) ?? [],
+      ),
     });
   }
-  return { weights: input.weights, courses };
+  return {
+    weights: input.weights,
+    courses,
+    hasRepeatedCourse: courses.some((course) => course.cycle > 1),
+  };
 }
 
 // ------------------------------------------- S5-06 CMS learner record
@@ -847,6 +1014,11 @@ export type LearnerCourseDTO = {
   /** Nilai Akhir — ordinary rounding (the Nilai Saya number); null until
    *  the course is finished. */
   finalScore: number | null;
+  /** Card S5-07: the running cycle — the "Siklus ke-N" label while > 1. */
+  cycle: number;
+  /** Card S5-07: set while status/finalScore come from an earlier cycle's
+   *  frozen snapshot (the Nilai Saya "nilai berlaku" rule). */
+  effectiveCycle: number | null;
 };
 
 /** One quiz row of the staff transcript (course → lessons → Final). No
@@ -881,17 +1053,25 @@ export function toLearnerRecordForStaffDTO(input: {
   const coursesOut: LearnerCourseDTO[] = [];
   const quizRows: LearnerQuizRowDTO[] = [];
   for (const course of input.courses) {
-    const finished = course.enrollmentStatus !== "IN_PROGRESS";
+    const effective = effectiveCycleOf(
+      course,
+      runningCycleHasResult(course, input.finalAttempts),
+    );
+    const status = effective?.status ?? course.enrollmentStatus;
+    const storedFinal =
+      effective !== null ? effective.finalScorePercent : course.finalScorePercent;
     coursesOut.push({
       title: course.courseTitle,
-      status: course.enrollmentStatus,
+      status,
       lessonCount: course.lessonCount,
       completedLessons: course.lessons.filter((lesson) => lesson.result !== null)
         .length,
       finalScore:
-        finished && course.finalScorePercent !== null
-          ? Math.round(Number(course.finalScorePercent))
+        status !== "IN_PROGRESS" && storedFinal !== null
+          ? Math.round(Number(storedFinal))
           : null,
+      cycle: course.cycle,
+      effectiveCycle: effective?.cycle ?? null,
     });
     for (const lesson of course.lessons) {
       if (lesson.quizId === null) continue;

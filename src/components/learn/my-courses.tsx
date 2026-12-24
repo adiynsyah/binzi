@@ -16,6 +16,7 @@
 import Link from "next/link";
 
 import { BadgeStatus } from "@/components/ui/badge-status";
+import { Banner } from "@/components/ui/banner";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { formatWibDate } from "@/lib/datetime";
@@ -30,6 +31,9 @@ import { CoverBlock } from "./learn-dashboard";
 
 export type MyCoursesProps = {
   data: MyCoursesPageDTO;
+  /** Card S5-07 (16a): the success banner after "Ulangi kursus" — the
+   *  cycle comes from the course's DTO (the database), never the URL. */
+  resetCycle?: number | null;
 };
 
 /** The mono eyebrow — the SAME class Nilai Saya uses (PR 150 review item 8),
@@ -73,6 +77,10 @@ function CourseCard({ course }: { course: MyCourseDTO }) {
   const titleId = `kursus-saya-${course.id}`;
   const isDone = course.badge === "selesai" || course.badge === "lulus";
   const sub = subLine(course);
+  // Card S5-07 (16a): a freshly reset course — nothing opened yet in the
+  // new cycle, the previous cycle's grade one tap away.
+  const freshCycle =
+    course.previousCycle !== null && course.badge === "belum-dimulai";
 
   return (
     <article
@@ -85,6 +93,9 @@ function CourseCard({ course }: { course: MyCourseDTO }) {
             pushed to the right edge (review item 9). */}
         <div className="flex flex-wrap items-center gap-[9px]">
           <BadgeStatus status={course.badge} />
+          {course.cycle > 1 ? (
+            <BadgeStatus status="siklus" cycle={course.cycle} />
+          ) : null}
           <p className="font-mono text-xs font-medium uppercase tracking-wide text-text-meta">
             {metaLine(course)}
           </p>
@@ -95,7 +106,15 @@ function CourseCard({ course }: { course: MyCourseDTO }) {
         >
           {course.title}
         </h2>
-        {sub !== null ? (
+        {course.previousCycle !== null ? (
+          <p className="mt-2 text-[13.5px] text-text-muted">
+            Siklus {course.previousCycle.cycle} · Nilai Akhir{" "}
+            <strong className="font-bold text-text">
+              {course.previousCycle.finalScorePercent ?? "—"}
+            </strong>{" "}
+            — tersimpan di Nilai Saya
+          </p>
+        ) : sub !== null ? (
           <p className="mt-2 text-[13.5px] text-text-muted">{sub}</p>
         ) : null}
         <div className="mt-[11px]">
@@ -126,6 +145,23 @@ function CourseCard({ course }: { course: MyCourseDTO }) {
               className={cn(buttonVariants({ variant: "secondary" }), "w-full")}
             >
               Lihat progress
+            </Link>
+          </>
+        ) : freshCycle ? (
+          <>
+            <Link
+              href={course.continueHref}
+              aria-describedby={titleId}
+              className={cn(buttonVariants({ variant: "dark" }), "w-full")}
+            >
+              Mulai Materi 1
+            </Link>
+            <Link
+              href="/belajar/nilai"
+              aria-describedby={titleId}
+              className={cn(buttonVariants({ variant: "secondary" }), "w-full")}
+            >
+              Lihat riwayat nilai
             </Link>
           </>
         ) : course.badge === "belum-dimulai" ? (
@@ -229,9 +265,17 @@ function EmptyCourses({ available }: { available: LearnerCourseDTO[] }) {
   );
 }
 
-export function MyCourses({ data }: MyCoursesProps) {
+export function MyCourses({ data, resetCycle = null }: MyCoursesProps) {
   return (
     <>
+      {resetCycle !== null ? (
+        <Banner
+          tone="success"
+          autoDismissMs={0}
+          className="mb-6"
+          title={`Kursus direset. Anda sekarang di siklus ke-${resetCycle} — mulai lagi dari Materi 1.`}
+        />
+      ) : null}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className={EYEBROW_CLASS}>Belajar / Kursus Saya</p>

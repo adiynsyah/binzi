@@ -7,6 +7,7 @@ import {
   courseLessonStatus,
   firstOpenUnattempted,
   isLessonUnlocked,
+  lessonScoreAverage,
   type CourseLessonStatusRow,
   type LessonGateRow,
 } from "./policy";
@@ -276,5 +277,17 @@ describe("courseLessonStatus — running attempt (A9c-2)", () => {
     expect(
       status({ status: "IN_PROGRESS", quizAttempted: false }),
     ).toBe("quiz-belum");
+  });
+});
+
+describe("lessonScoreAverage (card S5-07 owner correction 2)", () => {
+  it("is the plain, UNROUNDED mean — rounding is the caller's job", () => {
+    expect(lessonScoreAverage([50, 75])).toBe(62.5);
+    expect(lessonScoreAverage([100, 0, 0])).toBeCloseTo(33.333333, 5);
+    expect(lessonScoreAverage([88])).toBe(88);
+  });
+
+  it("has no average for an empty list", () => {
+    expect(lessonScoreAverage([])).toBeNull();
   });
 });

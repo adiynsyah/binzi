@@ -29,6 +29,7 @@ import {
   insertAuditLog,
   insertReport,
   liveFinalAttemptExists,
+  lockAttemptEnrollment,
   lockAttemptForReset,
   lockOwnedAttempt,
   lockPendingReportByAttempt,
@@ -105,6 +106,9 @@ const reportNumberInput = z.number().int().positive().max(2_147_483_647);
 
 /** Copy of the participant-facing 409s (usulan, listed in the PR). */
 const ALREADY_RESET = "Quiz ini sudah pernah direset.";
+/** Card S5-07: an attempt of a course cycle that was closed by "Ulangi
+ *  kursus" is history — neither reported nor reset. */
+const EARLIER_CYCLE = "Attempt ini dari siklus sebelumnya.";
 
 // ------------------------------------------------------------ participant
 
@@ -129,6 +133,7 @@ export async function getAttemptReportPage(
   assertMemberRole(actor);
 
   let quizId: string;
+  let cycle: number;
   let context: ReportQuizContext;
   if (target.kind === "LESSON") {
     const lesson = await selectPublishedLessonBySlugs(
@@ -151,6 +156,7 @@ export async function getAttemptReportPage(
       throw error;
     }
     quizId = lesson.quizId;
+    cycle = lessonContext.cycle;
     context = {
       kind: "LESSON",
       lessonPosition: lessonContext.lessonPosition,
@@ -165,6 +171,7 @@ export async function getAttemptReportPage(
     const href = finalQuizHref(target.courseSlug);
     if (!finalContext.enrolled) return { redirect: href };
     quizId = finalContext.quizId;
+    cycle = finalContext.cycle;
     context = {
       kind: "FINAL",
       lessonPosition: null,
@@ -174,7 +181,7 @@ export async function getAttemptReportPage(
     };
   }
 
-  const attempts = await selectActorQuizAttempts(quizId, actor.id);
+  const attempts = await selectActorQuizAttempts(quizId, actor.id, cycle);
   const live = attempts.find((row) => row.resetAt === null) ?? null;
   const wasReset = attempts.some((row) => row.resetAt !== null);
   const reports = await selectActorReports(
@@ -236,7 +243,18 @@ export async function createAttemptReport(
     if (attempt.status === "IN_PROGRESS") {
       throw new ConflictError("Quiz ini belum selesai.");
     }
-    if (await quizHasResetRow(tx, attempt.quizId, attempt.userId)) {
+    // Card S5-07: decided on the LOCKED enrollment row (owner correction 1).
+    const enrollment = await lockAttemptEnrollment(
+      tx,
+      attempt.enrollmentId,
+      "share",
+    );
+    if (!enrollment || attempt.cycle !== enrollment.resetCount + 1) {
+      throw new ConflictError(EARLIER_CYCLE);
+    }
+    if (
+      await quizHasResetRow(tx, attempt.quizId, attempt.userId, attempt.cycle)
+    ) {
       throw new ConflictError(ALREADY_RESET);
     }
     const number = await insertReport(tx, {
@@ -309,7 +327,23 @@ async function resetAttemptInTx(
   if (attempt.resetAt !== null) {
     throw new ConflictError("Attempt ini sudah pernah direset.");
   }
-  if (await quizHasResetRow(tx, attempt.quizId, attempt.userId)) {
+  // Card S5-07 (owner correction 1): lock the enrollment and compare the
+  // attempt's cycle with the reset_count the LOCK returned — a course
+  // reset that committed while we waited is seen here, so an earlier
+  // cycle's attempt can never revert the running cycle's progress. Lock
+  // order: report → attempt → enrollment (a course reset locks only the
+  // enrollment, so no cycle in the wait graph).
+  const enrollment = await lockAttemptEnrollment(
+    tx,
+    attempt.enrollmentId,
+    "update",
+  );
+  if (!enrollment || attempt.cycle !== enrollment.resetCount + 1) {
+    throw new ConflictError(EARLIER_CYCLE);
+  }
+  if (
+    await quizHasResetRow(tx, attempt.quizId, attempt.userId, attempt.cycle)
+  ) {
     throw new ConflictError(ALREADY_RESET);
   }
   const scope = await selectQuizScope(tx, attempt.quizId);
@@ -320,7 +354,14 @@ async function resetAttemptInTx(
     if (scope.lessonId === null) {
       throw new Error("recovery service: lesson quiz without a lesson");
     }
-    if (await liveFinalAttemptExists(tx, scope.courseId, attempt.userId)) {
+    if (
+      await liveFinalAttemptExists(
+        tx,
+        scope.courseId,
+        attempt.userId,
+        attempt.cycle,
+      )
+    ) {
       throw new ConflictError(
         "Final Quiz kursus ini sudah dimulai. Reset Final Quiz dulu lewat Reset tanpa laporan, lalu putuskan laporan ini.",
       );

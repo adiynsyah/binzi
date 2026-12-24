@@ -53,6 +53,8 @@ function myCourse(
     continueHref: `/belajar/kursus-${id}/materi-5`,
     progressHref: `/belajar/kursus-${id}`,
     cover: null,
+    cycle: 1,
+    previousCycle: null,
     ...overrides,
   };
 }
@@ -246,5 +248,50 @@ describe("MyCourses — kosong (13c)", () => {
         "href",
       ),
     ).toBe("/kursus");
+  });
+});
+
+describe("MyCourses — setelah ulangi kursus (card S5-07, 16a)", () => {
+  const fresh = myCourse("c9", {
+    badge: "belum-dimulai",
+    completedLessonCount: 0,
+    lessonCount: 6,
+    meta: { kind: "diikuti", at: AT_ENROLLED },
+    continueHref: "/belajar/kursus-c9/materi-1",
+    cycle: 2,
+    previousCycle: { cycle: 1, finalScorePercent: 90 },
+  });
+
+  it("the success banner names the new cycle; no banner without the prop", () => {
+    const { unmount } = render(
+      <MyCourses data={{ courses: [fresh], available: [] }} resetCycle={2} />,
+    );
+    expect(
+      screen.getByRole("status").textContent,
+    ).toContain("Kursus direset. Anda sekarang di siklus ke-2 — mulai lagi dari Materi 1.");
+    unmount();
+    render(<MyCourses data={{ courses: [fresh], available: [] }} />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("card: cycle chip, 0/N materi, the frozen previous grade, Mulai Materi 1 + Lihat riwayat nilai", () => {
+    render(<MyCourses data={{ courses: [fresh], available: [] }} />);
+    const card = screen.getByRole("article", { name: "Kursus c9" });
+    expect(within(card).getByText("Siklus ke-2")).toBeTruthy();
+    expect(card.textContent).toContain("0/6 materi");
+    expect(card.textContent).toContain("Siklus 1 · Nilai Akhir 90 — tersimpan di Nilai Saya");
+    expect(
+      within(card).getByRole("link", { name: "Mulai Materi 1" }).getAttribute("href"),
+    ).toBe("/belajar/kursus-c9/materi-1");
+    expect(
+      within(card).getByRole("link", { name: "Lihat riwayat nilai" }).getAttribute("href"),
+    ).toBe("/belajar/nilai");
+  });
+
+  it("a cycle-1 course shows no chip and no cycle line", () => {
+    render(<MyCourses data={{ courses: [myCourse("c1")], available: [] }} />);
+    const card = screen.getByRole("article", { name: "Kursus c1" });
+    expect(within(card).queryByText(/Siklus ke-/)).toBeNull();
+    expect(card.textContent).not.toContain("tersimpan di Nilai Saya");
   });
 });

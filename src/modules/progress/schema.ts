@@ -42,3 +42,23 @@ export const videoProgressInput = z
   );
 
 export type VideoProgressInput = z.infer<typeof videoProgressInput>;
+
+/**
+ * "Ya, ulangi kursus" (card S5-07 §3): the body MUST say `{ "confirm":
+ * true }` — the dialog's checkbox is a client affordance, this literal is
+ * the server's proof the request came from a confirmed action. Anything
+ * else (missing, false, extra keys) is a 400.
+ */
+export const resetCourseInput = z.strictObject({
+  confirm: z.literal(true, "Konfirmasi ulangi kursus diperlukan."),
+});
+
+export type ResetCourseInput = z.infer<typeof resetCourseInput>;
+
+/** The reset response's data (card S5-07 §3): the NEW running cycle and
+ *  where "Mulai Materi 1" points. */
+export type ResetCourseResultDTO = {
+  courseId: string;
+  cycle: number;
+  startHref: string;
+};

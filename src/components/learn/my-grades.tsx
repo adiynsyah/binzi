@@ -23,6 +23,7 @@ import { MEMBER_HREFS } from "@/components/shared/nav-items";
 import { formatWibDate } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import { reviewReveals } from "@/components/learn/quiz/quiz-result";
+import { CycleHistory } from "@/components/learn/cycle-history";
 import type {
   GradeCourseDTO,
   GradeResultDTO,
@@ -108,6 +109,20 @@ function CourseCard({
   weights: GradesPageDTO["weights"];
 }) {
   const headingId = `nilai-${course.id}-heading`;
+  // Card S5-07 (decision 5): until the running cycle holds a result, the
+  // header shows the previous cycle's frozen grade as the valid one.
+  const repeated = course.cycle > 1;
+  const headerBadge = course.effectiveFrom?.badge ?? course.badge;
+  const headerScore =
+    course.effectiveFrom !== null
+      ? course.effectiveFrom.finalScorePercent
+      : course.finalScorePercent;
+  const headerLabel =
+    course.effectiveFrom !== null
+      ? `Nilai berlaku · siklus ${course.effectiveFrom.cycle}`
+      : repeated
+        ? "Nilai berlaku"
+        : "Nilai Akhir";
   const formulaText =
     course.nextStep === null
       ? `Rata-rata quiz materi ${course.lessonAveragePercent ?? "—"} × ${
@@ -127,36 +142,43 @@ function CourseCard({
       <div className="border-b border-border bg-surface-2 px-4 py-[18px] sm:px-[22px]">
         <div className="sm:flex sm:items-center sm:justify-between sm:gap-4">
           <div className="min-w-0">
-            <h2
-              id={headingId}
-              className="text-lg font-black tracking-tight text-text wrap-anywhere sm:text-xl"
-            >
-              {course.title}
-            </h2>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h2
+                id={headingId}
+                className="text-lg font-black tracking-tight text-text wrap-anywhere sm:text-xl"
+              >
+                {course.title}
+              </h2>
+              {repeated ? (
+                <BadgeStatus status="siklus" cycle={course.cycle} />
+              ) : null}
+            </div>
             <p className="mt-1 text-sm text-text-muted">
               {course.lessonCount} materi ·{" "}
+              {repeated ? `siklus ke-${course.cycle} ` : ""}
               {course.meta.kind === "selesai" ? "selesai" : "terakhir diakses"}{" "}
               {formatWibDate(new Date(course.meta.at))}
+              {repeated ? ` · diulang ${course.cycle - 1}×` : ""}
             </p>
           </div>
           {/* 8e (< 640): title first, then badge LEFT + number RIGHT on one
               row; ≥ 640 badge and Nilai Akhir sit inline at the right,
               vertically centered (8b/8t). */}
           <div className="mt-3 flex items-center justify-between gap-4 sm:mt-0">
-            <BadgeStatus status={course.badge} />
+            <BadgeStatus status={headerBadge} />
             {/* DOM: label BEFORE the number (flex-col-reverse), so it reads
                 "Nilai Akhir 68" (card §4). */}
             <div className="flex flex-col-reverse items-end">
               <p className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-text-subtle">
-                Nilai Akhir
+                {headerLabel}
               </p>
               <p
                 className={cn(
                   "font-mono text-3xl leading-none font-medium",
-                  course.badge === "lulus" ? "text-success" : "text-text",
+                  headerBadge === "lulus" ? "text-success" : "text-text",
                 )}
               >
-                {course.finalScorePercent ?? "—"}
+                {headerScore ?? "—"}
               </p>
             </div>
           </div>
@@ -175,7 +197,7 @@ function CourseCard({
                   "border-b border-border px-0 py-2 pr-4 font-medium",
                 )}
               >
-                Materi / Quiz
+                {repeated ? `Materi / Quiz · siklus ke-${course.cycle}` : "Materi / Quiz"}
               </th>
               <th
                 scope="col"
@@ -345,6 +367,7 @@ function CourseCard({
           )}
         </div>
       </div>
+      <CycleHistory courseTitle={course.title} history={course.history} />
     </section>
   );
 }
@@ -400,6 +423,15 @@ export function MyGrades({ data }: MyGradesProps) {
             </strong>{" "}
             Ini transkrip nilai, bukan sertifikat.
           </p>
+          {data.hasRepeatedCourse ? (
+            <p className="mt-3 max-w-prose text-sm text-text-muted">
+              Kursus yang diulang punya lebih dari satu siklus.{" "}
+              <strong className="font-bold text-text">
+                Nilai berlaku selalu dari siklus terakhir
+              </strong>
+              ; siklus sebelumnya tetap tercatat dan bisa dibuka.
+            </p>
+          ) : null}
           {/* 8b: 26px from the intro paragraph to the FIRST card; the cards
               then stack with the box gap (mt-6 inside CourseCard). */}
           <div className="mt-[26px]">

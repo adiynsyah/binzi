@@ -130,6 +130,10 @@ export type MyCourseRow = {
   completedLessonCount: number;
   /** NUMERIC as it leaves the driver — rounded below, selesai/lulus only. */
   finalScorePercent: string | null;
+  /** Card S5-07: running cycle = resetCount + 1. */
+  resetCount: number;
+  /** Card S5-07: the newest snapshot's frozen Nilai Akhir (NUMERIC). */
+  previousCycleFinalScorePercent: string | null;
   completedAt: Date | null;
   enrolledAt: Date;
   updatedAt: Date;
@@ -151,6 +155,11 @@ export type MyCourseDTO = {
   continueHref: string; // lessonHref(last ?? first) — the dashboard action rule
   progressHref: string; // /belajar/{slug}
   cover: CourseCoverDTO;
+  /** Card S5-07: running cycle (reset_count + 1); chip while > 1. */
+  cycle: number;
+  /** Card S5-07 (16a): the previous cycle's frozen Nilai Akhir, shown
+   *  while the running cycle is not finished yet; null otherwise. */
+  previousCycle: { cycle: number; finalScorePercent: number | null } | null;
 };
 
 export type MyCoursesPageDTO = {
@@ -204,6 +213,12 @@ export type CourseProgressPageDTO =
       gradedLessonCount: number;
       hasFailedLesson: boolean; // a graded row with isPassed === false
       finalScorePercent: number | null; // Math.round; only when status ≠ IN_PROGRESS
+      /** Card S5-07: running cycle (reset_count + 1); the chip shows while
+       *  cycle > 1. */
+      cycle: number;
+      /** Card S5-07: the restart block + dialog numbers — only for a
+       *  finished course (selesai/lulus), null otherwise. */
+      restart: { lessonQuizCount: number } | null;
     };
 
 /** What the service hands toCourseProgressPageDTO: the PUBLISHED course,
@@ -223,9 +238,12 @@ export type CourseProgressInput = {
     status: (typeof enrollmentStatusEnum.enumValues)[number];
     finalScorePercent: string | null;
     updatedAt: Date;
+    resetCount: number;
   };
   outline: readonly LessonOutlineRow[];
   finalQuiz: { durationMinutes: number; questionCount: number } | null;
+  /** Card S5-07: lessons with a quiz — read only for a finished course. */
+  lessonQuizCount: number | null;
   /** The actor's live attempts in this course (selectRunningAttemptsForCourse). */
   runningAttempts: readonly RunningAttemptRow[];
   /** SERVER clock, handed in by the service — the serializer stays pure and
@@ -747,6 +765,17 @@ export function toMyCourseDTO(row: MyCourseRow): MyCourseDTO {
     continueHref: lessonHref(row.slug, row.lastLessonSlug ?? firstLessonSlugOf(row)),
     progressHref: `/belajar/${row.slug}`,
     cover: toCourseCoverDTO(row),
+    cycle: row.resetCount + 1,
+    previousCycle:
+      row.resetCount > 0 && !isDone
+        ? {
+            cycle: row.resetCount,
+            finalScorePercent:
+              row.previousCycleFinalScorePercent === null
+                ? null
+                : Math.round(Number(row.previousCycleFinalScorePercent)),
+          }
+        : null,
   };
 }
 
@@ -760,8 +789,15 @@ export function toMyCourseDTO(row: MyCourseRow): MyCourseDTO {
 export function toCourseProgressPageDTO(
   input: CourseProgressInput,
 ): CourseProgressPageDTO {
-  const { course, enrollment, outline, finalQuiz, runningAttempts, now } =
-    input;
+  const {
+    course,
+    enrollment,
+    outline,
+    finalQuiz,
+    lessonQuizCount,
+    runningAttempts,
+    now,
+  } = input;
   const runningByLesson = new Map<string, Date>();
   let runningFinal: Date | null = null;
   for (const attempt of runningAttempts) {
@@ -869,6 +905,11 @@ export function toCourseProgressPageDTO(
       enrollment.status !== "IN_PROGRESS" &&
       enrollment.finalScorePercent !== null
         ? Math.round(Number(enrollment.finalScorePercent))
+        : null,
+    cycle: enrollment.resetCount + 1,
+    restart:
+      enrollment.status !== "IN_PROGRESS" && lessonQuizCount !== null
+        ? { lessonQuizCount }
         : null,
   };
 }

@@ -31,9 +31,11 @@ import {
   findAttemptForUpdate,
   finalizeAttempt,
   insertAttempt,
+  lockEnrollmentResetCount,
   selectAttemptAnswers,
   selectAttemptByQuizAndUser,
   selectCourseIdByFinalQuizId,
+  selectCycleAttemptResults,
   selectFinalAttemptResults,
   selectLessonIdByQuizId,
   selectNextAttemptNumber,
@@ -47,7 +49,9 @@ import {
   selectSubmitPreread,
   setAnswerGrade,
   upsertQuizAnswer,
+  type CycleAttemptResultRow,
   type DbTx,
+  type QuizCycleTarget,
 } from "./queries";
 import {
   toFinalQuizResultDTO,
@@ -60,6 +64,8 @@ import {
   type FinalQuizResultDTO,
   type FinalQuizRulesDTO,
   type GradeCourseDTO,
+  type GradeCycleAttemptInput,
+  type GradeCycleHistoryDTO,
   type GradeLessonRowDTO,
   type GradeResultDTO,
   type GradesPageDTO,
@@ -79,6 +85,7 @@ export type {
   FinalQuizResultDTO,
   FinalQuizRulesDTO,
   GradeCourseDTO,
+  GradeCycleHistoryDTO,
   GradeLessonRowDTO,
   GradeResultDTO,
   GradesPageDTO,
@@ -152,7 +159,7 @@ export async function getLessonQuizPage(
   }
   const [settings, attempt] = await Promise.all([
     selectQuizSettings(db, target.quizId),
-    selectAttemptByQuizAndUser(db, target.quizId, actor.id),
+    selectAttemptByQuizAndUser(db, target.quizId, actor.id, context.cycle),
   ]);
   if (!settings) {
     // Unreachable with valid data (a lesson's quiz_id is a FK); defensive.
@@ -254,7 +261,7 @@ export async function getFinalQuizPage(
   }
   const [settings, attempt] = await Promise.all([
     selectQuizSettings(db, context.quizId),
-    selectAttemptByQuizAndUser(db, context.quizId, actor.id),
+    selectAttemptByQuizAndUser(db, context.quizId, actor.id, context.cycle),
   ]);
   if (!settings) {
     // Unreachable with valid data (courses.final_quiz_id is a FK).
@@ -349,8 +356,23 @@ export async function getFinalQuizPage(
  */
 async function insertAttemptInTx(
   tx: DbTx,
-  input: { quizId: string; actorId: string; enrollmentId: string },
+  input: {
+    quizId: string;
+    actorId: string;
+    enrollmentId: string;
+    /** Card S5-07: the running cycle from the context. */
+    cycle: number;
+  },
 ): Promise<{ attemptId: string; created: boolean }> {
+  // Card S5-07 (owner review of PR 185): the context read its cycle WITHOUT
+  // a lock. Re-check it on the enrollment row locked FOR SHARE — a course
+  // reset that committed while this start waited closed that cycle, and an
+  // attempt written there would be an orphan IN_PROGRESS row of an old
+  // cycle (it would also hold the one_active_attempt slot of the new one).
+  const resetCount = await lockEnrollmentResetCount(tx, input.enrollmentId);
+  if (resetCount === undefined || resetCount + 1 !== input.cycle) {
+    throw new ConflictError("Kursus ini baru saja diulang. Muat ulang halaman.");
+  }
   const [settings, questionRows] = await Promise.all([
     selectQuizSettings(tx, input.quizId),
     selectQuizQuestions(tx, input.quizId),
@@ -383,6 +405,7 @@ async function insertAttemptInTx(
     userId: input.actorId,
     enrollmentId: input.enrollmentId,
     attemptNumber,
+    cycle: input.cycle,
     questionOrder,
     startedAt,
     expiresAt,
@@ -396,6 +419,7 @@ async function insertAttemptInTx(
     tx,
     input.quizId,
     input.actorId,
+    input.cycle,
   );
   if (!winner || winner.status !== "IN_PROGRESS") {
     // Unreachable: the partial index only suppresses IN_PROGRESS rows.
@@ -427,6 +451,7 @@ export async function startLessonQuiz(
       tx,
       context.quizId,
       actor.id,
+      context.cycle,
     );
     if (existing) {
       if (existing.status === "IN_PROGRESS") {
@@ -449,6 +474,7 @@ export async function startLessonQuiz(
       quizId: context.quizId,
       actorId: actor.id,
       enrollmentId: context.enrollmentId,
+      cycle: context.cycle,
     });
   });
 }
@@ -480,6 +506,7 @@ export async function startFinalQuiz(
       tx,
       context.quizId,
       actor.id,
+      context.cycle,
     );
     if (existing) {
       if (existing.status === "IN_PROGRESS") {
@@ -499,6 +526,7 @@ export async function startFinalQuiz(
       quizId: context.quizId,
       actorId: actor.id,
       enrollmentId: context.enrollmentId,
+      cycle: context.cycle,
     });
   });
 }
@@ -731,18 +759,28 @@ export async function getGradesPage(actor: SessionUser): Promise<GradesPageDTO> 
     if (course.finalQuizId !== null) finalQuizIds.add(course.finalQuizId);
   }
   const settingsQuizIds = [...lessonQuizIds, ...finalQuizIds];
-  const [settingsRows, finalAttemptRows, runningFinalRows, weights] =
+  const finalTargets = finalCycleTargets(courses);
+  const repeated = courses
+    .filter((course) => course.cycle > 1)
+    .map((course) => ({
+      enrollmentId: course.enrollmentId,
+      runningCycle: course.cycle,
+    }));
+  const [settingsRows, finalAttemptRows, runningFinalRows, weights, cycleRows] =
     await Promise.all([
     settingsQuizIds.length > 0
       ? selectQuizGradeSettings(settingsQuizIds)
       : Promise.resolve([]),
-    finalQuizIds.size > 0
-      ? selectFinalAttemptResults(actor.id, [...finalQuizIds])
+    finalTargets.length > 0
+      ? selectFinalAttemptResults(actor.id, finalTargets)
       : Promise.resolve([]),
-    finalQuizIds.size > 0
-      ? selectRunningFinalAttempts(actor.id, [...finalQuizIds])
+    finalTargets.length > 0
+      ? selectRunningFinalAttempts(actor.id, finalTargets)
       : Promise.resolve([]),
     getScoreWeights(),
+    repeated.length > 0
+      ? selectCycleAttemptResults(actor.id, repeated)
+      : Promise.resolve([]),
   ]);
   const settings = new Map(settingsRows.map((row) => [row.quizId, row]));
   // Rows arrive `quiz_id asc, attempt_number desc` — the FIRST row per
@@ -761,7 +799,42 @@ export async function getGradesPage(actor: SessionUser): Promise<GradesPageDTO> 
     ),
     now: new Date(), // the SERVER clock decides "waktu habis"
     weights,
+    cycleAttempts: groupCycleAttempts(cycleRows),
   });
+}
+
+/** Each course's Final quiz with ITS running cycle (card S5-07). */
+function finalCycleTargets(
+  courses: readonly { finalQuizId: string | null; cycle: number }[],
+): QuizCycleTarget[] {
+  return courses
+    .filter((course): course is { finalQuizId: string; cycle: number } =>
+      course.finalQuizId !== null,
+    )
+    .map((course) => ({ quizId: course.finalQuizId, cycle: course.cycle }));
+}
+
+/** Rows arrive `enrollment, cycle desc, quiz, attempt_number desc` — keep
+ *  the FIRST row per (enrollment, cycle, quiz), the getGradesPage rule. */
+function groupCycleAttempts(
+  rows: readonly CycleAttemptResultRow[],
+): Map<string, GradeCycleAttemptInput[]> {
+  const grouped = new Map<string, GradeCycleAttemptInput[]>();
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const key = `${row.enrollmentId}:${row.cycle}:${row.quizId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const bucket = grouped.get(row.enrollmentId) ?? [];
+    bucket.push({
+      cycle: row.cycle,
+      quizId: row.quizId,
+      scorePercent: row.scorePercent,
+      submittedAt: row.submittedAt,
+    });
+    grouped.set(row.enrollmentId, bucket);
+  }
+  return grouped;
 }
 
 // ------------------------------------------- S5-06 CMS learner record
@@ -780,12 +853,10 @@ export async function getLearnerRecordForStaff(
   assertAdminRole(actor);
   const { userId } = userIdInput.parse(input);
   const courses = await loadGradeCourses(db, userId);
-  const finalQuizIds = courses
-    .map((course) => course.finalQuizId)
-    .filter((id): id is string => id !== null);
+  const finalTargets = finalCycleTargets(courses);
   const finalAttemptRows =
-    finalQuizIds.length > 0
-      ? await selectFinalAttemptResults(userId, finalQuizIds)
+    finalTargets.length > 0
+      ? await selectFinalAttemptResults(userId, finalTargets)
       : [];
   // First row per quiz = highest attempt number (getGradesPage rule).
   const finalAttempts = new Map<string, (typeof finalAttemptRows)[number]>();
