@@ -96,7 +96,7 @@ Kalau lolos, Fase 0 selesai dan kita menulis kartu Sprint S1.
 
 Kerjakan kapan saja sebelum peserta penelitian atau publik mulai memakai BINZI — boleh sambil Sprint S1–S6 berjalan. Domain & DNS dikelola di Vercel. Setelah ini, email sungguhan bisa dikirim ke user dan login Google bisa dipublikasikan.
 
-- [ ] **30.** 👤 Kamu · [H-03](fase-0/H-03-domain-dan-dns-di-vercel.md) — Domain & DNS di Vercel · *sebagian 2 Des: `binzi.id` (DomaiNesia) → Vercel DNS; situs belum dipindah (putaran 2, STATUS 2 Des)*
+- [x] **30.** 👤 Kamu · [H-03](fase-0/H-03-domain-dan-dns-di-vercel.md) — Domain & DNS di Vercel · *✅ 24 Des: situs di `https://binzi.id`, `www` dan `binzi.vercel.app` → 308; Turnstile, Google OAuth, env, `APP_URL` diperbarui (STATUS 24 Des)*
 - [x] **31.** 👤 Kamu · [H-07](fase-0/H-07-resend-domain-pengirim-email.md) — Resend: domain pengirim email · *✅ 2 Des: `mail.binzi.id` Verified (Tokyo), Production `MAIL_TRANSPORT=resend`, uji Gmail PASS (STATUS 2 Des)*
 
 ---
@@ -112,8 +112,8 @@ Tanggal mulai mengikuti soak 14 hari; tenggat mengikuti `expires` pengecualian a
 - [ ] 🤖 [C-09](chore/C-09-penyederhanaan-audit-dan-dependabot.md) — penyederhanaan audit & Dependabot · *putaran 2 (setelah UAT 11 Des) kecuali advisory memblokir PR; kartu ditinjau ulang terhadap `main` sebelum sesi*
 - [ ] 🤖 C-10 — migrasi video YouTube → R2 + pembersihan *(kartu belum ditulis; runbook di [rencana video](../decisions/video-sumber.md) bagian 9)* · *setelah S1-05; wajib sebelum peserta penelitian atau publik memakai BINZI*
 - [x] 👤 C-11 — hapus 4 pengecualian audit yang tidak lagi dipakai · *✅ PR #142 (19 Nov); patch dari Claude chat, tanpa sesi agent*
-- [ ] 🤖 C-12 — `cross-spawn` 7.1.2 + hapus ketiga pengecualian (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f #176) · *Min 13 – Sab 19 Des (soak 14 hari); tebing gate Sen 21 Des 07.00 WIB (STATUS 1 Des dan 5 Des)*
-- [ ] 🤖 C-13 — Next 16.5.x (`next` + `eslint-config-next`) setelah rilis keamanan Sel 15 Des · *bukan lewat `next upgrade`; deploy di luar jam sesi UAT (STATUS 5 Des, tugas pemilik no. 9)*
+- [x] 🤖 C-12 — `cross-spawn` 7.1.2 + hapus ketiga pengecualian (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f #176) · *Min 13 – Sab 19 Des (soak 14 hari); tebing gate Sen 21 Des 07.00 WIB (STATUS 1 Des dan 5 Des)* · *✅ PR #178 (17 Des), plus `vite` 8.4.1 untuk GHSA-p4f5-76q4-ffq7 (STATUS 24 Des)*
+- [ ] 🤖 C-13 — Next **16.5.2** (`next` + `eslint-config-next`) · *mulai Sel 29 Des (soak 14 hari dari rilis keamanan 15 Des); bukan lewat `next upgrade` (STATUS 24 Des, tugas pemilik no. 9)*
 
 Prasyarat Sprint 1 (tanpa tanggal tetap — sebelum S1-01, tanpa branch kartu lain yang terbuka):
 
@@ -164,7 +164,7 @@ Jadwal dan keputusannya di `STATUS.md` (bagian "Pembaruan 3 Nov", "Pembaruan 8 N
 
 ## Jalur UAT internal 11 Des — rencana 19 Nov
 
-Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 5 Des". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
+Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 24 Des". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
 
 **A. Wajib untuk UAT 11 Des** (urutan pengerjaan)
 

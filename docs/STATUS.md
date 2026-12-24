@@ -1,9 +1,73 @@
 # Status Proyek BINZI — catatan untuk melanjutkan di chat baru
 
-> Terakhir diperbarui: 5 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
+> Terakhir diperbarui: 24 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
 > Untuk melanjutkan: buka chat baru, unggah file ini + `docs/tasks/URUTAN-KERJA.md`, lalu pakai prompt di bagian paling bawah.
 
-## Pembaruan 5 Des 2026 — A9c-1 … A9c-4 di-merge, enam temuan mayor gladi tertutup di Production (baca ini dulu, lalu 2 Des, 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+## Pembaruan 24 Des 2026 — UAT 11 Des batal, C-12 di-merge, situs pindah ke `binzi.id` (baca ini dulu, lalu 5 Des, 2 Des, 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+
+Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya.
+
+### Posisi
+- `main` = `bc9c542` (#178). Tanpa perubahan kode aplikasi sejak 7 Des; migrasi terakhir tetap `0002`; Next **16.4.1**.
+- **UAT internal Jum 11 Des tidak dilaksanakan** (pemilik dirawat di rumah sakit). Jadwal ulang belum ditentukan; skenario 7 Des tetap berlaku (alamat diganti ke `binzi.id`). Gladi ulang dan akun P1–P4 (no. 21) juga belum dikerjakan.
+- **Situs Production kini `https://binzi.id`** (H-03 selesai 24 Des). `www.binzi.id` dan `binzi.vercel.app` → 308 ke `binzi.id`.
+- Gate audit `main`: **0 excused / 0 blocking**; `.github/audit-exceptions.json` = `[]`.
+
+### C-12 (#178, 17 Des) — audit Desember
+- 17 Des audit lokal menemukan **`vite` critical GHSA-p4f5-76q4-ffq7** (RCE di dev server yang terbuka ke jaringan; vite hanya dipakai vitest) tanpa pengecualian → gate `main` merah, di samping tiga advisory `cross-spawn` yang pengecualiannya habis Min 20 Des.
+- Perbaikan: `npm update cross-spawn vite --before=2026-12-03` → `cross-spawn` 7.0.6 → **7.1.2**, `vite` 8.3.4 → **8.4.1**, plus rantai vite (`rolldown` 1.3.4 + binding, `@oxc-project/types`, `@rolldown/pluginutils`, `postcss`, `nanoid`, `source-map-js`). `package.json` tidak berubah; ketiga pengecualian `cross-spawn` dihapus.
+- Ditinjau Claude chat dari klon sendiri: 25 entri lockfile — semua terbit ≤ 3 Des dan **integrity cocok dengan registry**; `npm audit` lockfile PR 0 high/critical (22 moderate).
+- Paket baru: `@rolldown/binding-wasm32-wasi` (binding opsional rolldown) dan `napi-windows-process-start-time` 0.1.0 (dependensi opsional vite 8.4.1, khusus `win32`; pemelihara sapphi-red, tim inti Vite; diterbitkan lewat GitHub Actions *trusted publisher* 13 Nov).
+- **`postcss` 8.5.29 → 8.5.34 dipaksa vite (`^8.5.34`) tetapi juga dipakai `@tailwindcss/postcss` untuk CSS Production** (Next memakai salinan 8.5.23 sendiri). Changelog 8.5.30–34: perbaikan parsing `url()` kasus tepi, performa `!important`, tipe — CSS BINZI tanpa `url()`. Tampilan Production dicek setelah deploy: normal.
+- CI `main` setelah merge: `ci` hijau (4 menit), deploy Vercel selesai.
+
+### H-03 (24 Des) — pindah ke `binzi.id`
+Tanpa perubahan kode: alamat situs hanya dari env (`BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`), media dilayani lewat route aplikasi (R2 tanpa CORS), CSP memakai `'self'`.
+
+| Tempat | Perubahan |
+|---|---|
+| Cloudflare Turnstile | hostname `binzi.id` ditambahkan (`binzi.vercel.app` masih ada) |
+| Google OAuth ("BINZI Web (dev)") | origin `https://binzi.id` + redirect `https://binzi.id/api/auth/callback/google`; *authorized domain* `binzi.id` sudah ada; `localhost:3000` tetap |
+| Vercel Domains | `binzi.id` → Production; `www.binzi.id` → 308 `binzi.id`; `binzi.vercel.app` → 308 `binzi.id` |
+| Vercel env (Production saja) | `BETTER_AUTH_URL` dan `NEXT_PUBLIC_APP_URL` = `https://binzi.id`, lalu redeploy tanpa build cache |
+| Vercel env (Preview) | tidak diubah — di Preview `vercelPreviewBaseURL` mengalahkan `BETTER_AUTH_URL` (`src/lib/auth.ts`) |
+| GitHub Secret `APP_URL` | `https://binzi.id`; Cron #25 (manual) hijau |
+
+Verifikasi:
+- Claude chat: `binzi.id` HTTPS + `/api/health` 200; `www.binzi.id/kursus` dan `binzi.vercel.app/masuk` → 308 dengan path terbawa; Turnstile tampil tanpa error di `binzi.id/masuk`; `POST /api/auth/sign-in/social` menghasilkan `redirect_uri=https://binzi.id/api/auth/callback/google` (bukti `BETTER_AUTH_URL` baru aktif, tanpa kredensial).
+- Pemilik: **login Google di Production berhasil untuk pertama kalinya** (→ `/belajar`, tanpa `redirect_uri_mismatch`); daftar `…+test-adi@gmail.com` → tautan email verifikasi mengarah ke `https://binzi.id/`.
+- Catatan: Vercel awalnya memasang arah terbalik (`binzi.id` → `www.binzi.id`); dibalik ke apex karena Turnstile, Google OAuth, dan env memakai `binzi.id`.
+- Sesi lama di `binzi.vercel.app` tidak terbawa: semua akun login ulang di `binzi.id`.
+
+### Lain-lain
+- Cron keep-alive gagal sekali (#21, Min 14 Des dini hari); run lain hijau, Production sehat saat dicek 16 Des → gangguan sesaat.
+- **C-13 Next:** rilis keamanan 15 Des (6 high, 2 medium) ditambal di **16.5.2** (15.5.31 untuk 15.x). `npm audit` belum menandai 16.4.1 (cek 17 Des) dan BINZI tidak memakai Server Actions (celah redirect Server Action di Vercel tidak berlaku). Mengikuti aturan soak: **mulai Sel 29 Des**, bukan lewat `next upgrade`.
+- Pertanyaan video (7 Des): VdoCipher (DRM, watermark) tidak dibutuhkan untuk kursus gratis; tetap R2 (keputusan 7 Nov, `docs/decisions/video-sumber.md`). Cadangan bila pilot banyak buffering: Cloudflare Stream (adaptive streaming, mesin baru di `PlayerEngine`).
+
+### Keputusan pemilik 7–24 Des
+1. UAT 11 Des batal; prioritas pindah domain sebelum UAT dijadwalkan ulang.
+2. Alamat utama `binzi.id` (apex), `www` dan `binzi.vercel.app` dialihkan.
+3. 2FA Vercel, Resend, DomaiNesia ditunda (bukan penghalang UAT); urutan prioritas: Vercel → DomaiNesia → Resend.
+
+### Pelajaran 7–24 Des
+1. **Advisory baru bisa memerahkan `main` tanpa ada commit** (vite muncul saat repo diam 10 hari). Jalankan `npm audit --package-lock-only` di awal setiap sesi setelah jeda panjang.
+2. **"Dependensi vite" bisa ikut mengubah build Production**: periksa siapa saja pemakai setiap paket yang berubah di lockfile, bukan hanya yang memaksanya naik.
+3. **Paket baru di lockfile diperiksa asal-usulnya** (pemelihara, *trusted publisher*, tanggal, `os`/`optional`), bukan hanya tanggal soak.
+4. **Vercel menyarankan `www` sebagai alamat utama** saat apex ditambahkan; cek arah pengalihan sebelum lanjut.
+5. **`BETTER_AUTH_URL` bisa dibuktikan tanpa kredensial** dengan `POST /api/auth/sign-in/social` lalu membaca `redirect_uri`; tunggu redeploy selesai sebelum menilai (cek pertama masih alamat lama).
+6. **Cron keep-alive gagal bila dialihkan**: setiap pindah alamat, ubah `APP_URL` lalu jalankan Cron manual.
+7. Instruksi untuk pemilik selalu menyebut lokasi menu persis; untuk akun uji, jelaskan *plus addressing* Gmail (`nama+label@gmail.com` masuk ke inbox yang sama).
+
+### Tugas pemilik (bukan kode)
+Tetap dari 22 Nov no. 1–8, 28 Nov no. 11, 2 Des no. 18–21. **Selesai:** no. 16 (C-12, #178), no. 22 (rotasi token `gh`, 7 Des), no. 23 (stash, 7 Des), no. 24 (V-11 Turnstile gagal, 7 Des), H-03 (24 Des). Diperbarui:
+
+9. *(diperbarui)* **C-13 Next 16.5.2 mulai Sel 29 Des** (soak 14 hari dari 15 Des).
+25. **2FA** Vercel → DomaiNesia → Resend; **auto-renew** `binzi.id` (berlaku sampai Des 2027).
+26. **Sebelum pengguna nyata:** client OAuth terpisah untuk Production; isi *home page*, *privacy policy*, *terms of service* (`binzi.id`) di Google Auth Platform → Branding, lalu publish consent screen (sekarang Testing — hanya *test user* bisa login Google).
+27. **Setelah `binzi.id` stabil ±2 minggu:** hapus hostname `binzi.vercel.app` di Turnstile.
+28. **Jadwal ulang UAT internal** + gladi ulang singkat dan akun P1–P4 (no. 18, 21).
+
+## Pembaruan 5 Des 2026 — A9c-1 … A9c-4 di-merge, enam temuan mayor gladi tertutup di Production (baca setelah 24 Des, lalu 2 Des, 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
 
 Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya.
 
@@ -2376,8 +2440,8 @@ Rencana disetujui, dengan lima tambahan berikut (hasil tinjauan C-02/C-03, belum
 Saya sedang membangun BINZI (platform belajar gizi) dengan Next.js 16 +
 AI coding agent (Claude Code). Terlampir docs/STATUS.md dan
 docs/tasks/URUTAN-KERJA.md dari repo saya — baca keduanya sebagai konteks.
-Baca bagian "Pembaruan 5 Des" di STATUS.md lebih dulu, lalu
-"Pembaruan 2 Des", "Pembaruan 1 Des", "Pembaruan 30 Nov", "Pembaruan 28 Nov", "Pembaruan 22 Nov (sore)", "Pembaruan 22 Nov",
+Baca bagian "Pembaruan 24 Des" di STATUS.md lebih dulu, lalu
+"Pembaruan 5 Des", "Pembaruan 2 Des", "Pembaruan 1 Des", "Pembaruan 30 Nov", "Pembaruan 28 Nov", "Pembaruan 22 Nov (sore)", "Pembaruan 22 Nov",
 "Pembaruan 21 Nov", "Pembaruan 20 Nov", "Pembaruan 19 Nov",
 "Pembaruan 16 Nov", "Pembaruan 14 Nov", "Pembaruan 11 Nov",
 "Pembaruan 10 Nov", "Pembaruan 9 Nov", "Pembaruan 8 Nov", "Pembaruan 7 Nov",
@@ -2392,21 +2456,19 @@ folder): baca kode, kartu, desain, dan branch PR dari sana (minta akses
 folder bila belum terbaca). Sandbox chat tidak bisa memasang paket npm,
 jadi tes tidak bisa diulang di sandbox; verifikasi tampilan dan alur bisa
 lewat browser bawaan aplikasi desktop terhadap npm run dev di mesin saya.
-Posisi terakhir (5 Des): A1–A8, B1, A9a, gladi A9b (2 Des) dan
-A9c-1 … A9c-4 (#170, #172, #173, #174) di-merge; enam temuan mayor gladi
-tertutup dan diverifikasi di Production; email sungguhan lewat
-mail.binzi.id aktif. main = 3aeb26d; migrasi terakhir 0002; Next 16.4.1.
-Pembekuan fitur Sen 7 Des; UAT internal Jum 11 Des.
+Posisi terakhir (24 Des): A1–A8, B1, A9a, gladi A9b, A9c-1 … A9c-4 dan
+C-12 (#178) di-merge; situs Production pindah ke https://binzi.id (H-03,
+24 Des); email lewat mail.binzi.id. main = bc9c542; migrasi terakhir 0002;
+Next 16.4.1. UAT internal 11 Des batal — belum dijadwalkan ulang.
 Berikutnya:
-- Gladi ulang singkat Sel 8 – Kam 10 Des di HP (STATUS 5 Des,
-  "Catatan untuk kartu berikutnya").
-- Tugas pemilik: lihat "Tugas pemilik (bukan kode)" di 5 Des dan 2 Des.
-- Setelah UAT: C-12 cross-spawn 7.1.2 (13–19 Des, tebing 21 Des 07.00
-  WIB), C-13 Next 16.5.x (setelah rilis keamanan 15 Des), putaran 2
-  (daftar di kartu A9c).
+- C-13 Next 16.5.2 mulai Sel 29 Des (soak; STATUS 24 Des).
+- Jadwal ulang UAT: gladi ulang singkat + akun P1–P4 (tugas no. 28).
+- Tugas pemilik: lihat "Tugas pemilik (bukan kode)" di 24 Des, 5 Des, 2 Des.
+- Setelah UAT: putaran 2 (daftar di kartu A9c), lalu S2-02b → S1-05 →
+  C-10 (video ke R2) sebelum peserta penelitian.
 Claude chat tidak menjalankan git yang mengubah keadaan di repo saya;
 baca dengan GIT_OPTIONAL_LOCKS=0, tinjau PR dari klon sendiri.
-Gate audit main: 1 excused (cross-spawn) / 0 blocking. Uji lokal selalu dengan npm run dev:db.
+Gate audit main: 0 excused / 0 blocking (audit lokal di awal sesi setelah jeda panjang). Uji lokal selalu dengan npm run dev:db.
 Branch main diproteksi (wajib PR, check ci + e2e) — docs juga lewat PR.
 Setiap kartu ditinjau terhadap main sebelum sesinya; rencana agent ditinjau
 di chat; PR ditinjau dari branch-nya. Screenshot e2e diambil dengan

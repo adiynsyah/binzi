@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Dipakai untuk** | Gladi (A9b) **Kam 3 Des 2026** dan UAT internal putaran 1 **Jum 11 Des 2026** |
-| **Lingkungan** | Production `https://binzi.vercel.app` (DB binzi-dev, penyimpanan R2 `binzi-media-dev`) |
+| **Lingkungan** | Production `https://binzi.id` (sejak 24 Des; `binzi.vercel.app` dialihkan; DB binzi-dev, penyimpanan R2 `binzi-media-dev`) |
 | **Dasar** | Kartu A9 (`docs/tasks/uat/A9-stabilisasi-dan-gladi-uat.md`), rencana UAT di STATUS 19 Nov, kemampuan `main` setelah A9a (#167) |
 | **Pengisi hasil** | Penguji menandai ✓/✗ per langkah; temuan ditulis di tabel paling bawah |
 | **Diperbarui** | 7 Des 2026 setelah A9c (#170, #172, #173, #174) dan email sungguhan (E-1): §0.1, C5a, C6a, V-02, V-11, daftar "Sudah diketahui" |
