@@ -165,6 +165,10 @@ test("1. ulangi kursus: 7k → sheet 360 → modal 1280 → Kursus Saya → mate
   );
   await expect(block).toContainText("Nilai siklus 1 tetap tersimpan di Nilai Saya sebagai riwayat.");
   await expectNoHorizontalScroll(page, "progres-selesai-360");
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expectNoHorizontalScroll(page, "progres-selesai-768");
+  await maybeScreenshot(page, "ulangi-progres-768", testInfo.project.name);
+  await page.setViewportSize({ width: 360, height: 800 });
   await block.getByRole("button", { name: "Ulangi kursus" }).click();
   const sheet = page.getByRole("dialog", { name: "Ulangi kursus ini?" });
   await expect(sheet).toContainText("Nilai Akhir 68 akan digantikan nilai siklus baru.");
@@ -210,9 +214,11 @@ test("1. ulangi kursus: 7k → sheet 360 → modal 1280 → Kursus Saya → mate
   );
   await expectAxeClean(page, "kursus-saya-1280", testInfo);
   await maybeScreenshot(page, "ulangi-kursus-saya-1280", testInfo.project.name);
-  await page.setViewportSize({ width: 360, height: 800 });
-  await expectNoHorizontalScroll(page, "kursus-saya-360");
-  await maybeScreenshot(page, "ulangi-kursus-saya-360", testInfo.project.name);
+  for (const width of [360, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expectNoHorizontalScroll(page, `kursus-saya-${width}`);
+    await maybeScreenshot(page, `ulangi-kursus-saya-${width}`, testInfo.project.name);
+  }
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // --- Lesson 1 open, lesson 2 locked again.
@@ -247,10 +253,12 @@ test("1. ulangi kursus: 7k → sheet 360 → modal 1280 → Kursus Saya → mate
   await expect(history).toContainText("Final Quiz");
   await expectAxeClean(page, "nilai-1280", testInfo);
   await maybeScreenshot(page, "ulangi-nilai-1280", testInfo.project.name);
-  await page.setViewportSize({ width: 360, height: 800 });
-  await expectNoHorizontalScroll(page, "nilai-360");
-  await expectAxeClean(page, "nilai-360", testInfo);
-  await maybeScreenshot(page, "ulangi-nilai-360", testInfo.project.name);
+  for (const width of [360, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expectNoHorizontalScroll(page, `nilai-${width}`);
+    await expectAxeClean(page, `nilai-${width}`, testInfo);
+    await maybeScreenshot(page, `ulangi-nilai-${width}`, testInfo.project.name);
+  }
 });
 
 test("2. kunci di Postgres asli: reset menunggu kunci enrollment; reset admin siklus lama ditolak setelah kunci", async ({
