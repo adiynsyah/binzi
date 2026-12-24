@@ -1,6 +1,8 @@
 // Progress & scores (PRD §11.2 "PROGRESS & NILAI").
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   numeric,
@@ -78,6 +80,47 @@ export const enrollments = pgTable(
       table.userId,
       table.updatedAt.desc(),
     ),
+  ],
+);
+
+// Frozen snapshot of one CLOSED course cycle, written by the course reset
+// (card S5-07, CRS-12 / PRD §6.3.3). Values are copied from the stored
+// results at reset time — never recomputed later — so a change to the
+// score.*_weight settings can never rewrite an old cycle's Nilai Akhir.
+// The running cycle is enrollments.reset_count + 1; a snapshot exists only
+// for cycles 1..reset_count.
+export const enrollmentCycles = pgTable(
+  "enrollment_cycles",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    enrollmentId: uuid("enrollment_id")
+      .notNull()
+      .references(() => enrollments.id, { onDelete: "restrict" }),
+    cycle: integer("cycle").notNull(),
+    lessonAveragePercent: numeric("lesson_average_percent", {
+      precision: 5,
+      scale: 2,
+    }),
+    finalQuizScorePercent: numeric("final_quiz_score_percent", {
+      precision: 5,
+      scale: 2,
+    }),
+    finalScorePercent: numeric("final_score_percent", {
+      precision: 5,
+      scale: 2,
+    }),
+    status: enrollmentStatusEnum("status").notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    resetAt: timestamp("reset_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("enrollment_cycles_enrollment_cycle_unique").on(
+      table.enrollmentId,
+      table.cycle,
+    ),
+    check("enrollment_cycles_cycle_check", sql`${table.cycle} >= 1`),
   ],
 );
 

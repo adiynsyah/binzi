@@ -144,6 +144,11 @@ export const quizAttempts = pgTable(
       .notNull()
       .references(() => enrollments.id),
     attemptNumber: integer("attempt_number").notNull(),
+    // Course cycle the attempt belongs to (card S5-07): enrollments
+    // .reset_count + 1 at start time. Every "live attempt" read filters on
+    // the RUNNING cycle next to reset_at IS NULL; attempt_number keeps
+    // rising across cycles (the unique constraint below is unchanged).
+    cycle: integer("cycle").default(1).notNull(),
     status: attemptStatusEnum("status").default("IN_PROGRESS").notNull(),
     // Question order locked when the attempt starts.
     questionOrder: uuid("question_order").array().notNull(),
@@ -181,6 +186,7 @@ export const quizAttempts = pgTable(
       .where(sql`${table.status} = 'IN_PROGRESS'`),
     // PRD §11.3: "Nilai Saya" lookup.
     index("quiz_attempts_user_quiz_idx").on(table.userId, table.quizId),
+    check("quiz_attempts_cycle_check", sql`${table.cycle} >= 1`),
   ],
 );
 
