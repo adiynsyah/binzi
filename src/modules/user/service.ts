@@ -28,6 +28,7 @@ import {
   changeRoleInput,
   getUserInput,
   listUsersQuery,
+  researchConsentInput,
   setStatusInput,
   updateNameInput,
   updateProfileInput,
@@ -36,6 +37,7 @@ import {
 import type {
   AccountSecurityDTO,
   PublicUserDTO,
+  ResearchConsentDTO,
   UserCapabilitiesDTO,
   UserDetailDTO,
   UserHistoryEntryDTO,
@@ -46,6 +48,7 @@ import type {
 import {
   toAccountSecurityDTO,
   toPublicUserDTO,
+  toResearchConsentDTO,
   toUserDetailDTO,
   toUserListItemDTO,
   toUserPrivateDTO,
@@ -55,6 +58,7 @@ import {
 export type {
   AccountSecurityDTO,
   PublicUserDTO,
+  ResearchConsentDTO,
   UserCapabilitiesDTO,
   UserDetailDTO,
   UserHistoryEntryDTO,
@@ -106,6 +110,30 @@ export async function updateMyName(
   const row = await userQueries.updateUserProfile(actor.id, { name });
   if (!row) throw new NotFoundError("Pengguna tidak ditemukan");
   return toUserPrivateDTO(row);
+}
+
+/** Card S6-05: the session user's research-consent choice. Owner-only by
+ *  construction (the actor IS the subject). Missing/soft-deleted → 404. */
+export async function getMyResearchConsent(
+  actor: Actor,
+): Promise<ResearchConsentDTO> {
+  const row = await userQueries.findResearchConsent(actor.id);
+  if (!row) throw new NotFoundError("Pengguna tidak ditemukan");
+  return toResearchConsentDTO(row);
+}
+
+/** Card S6-05: PUT /api/user/research-consent — parses { granted } ONLY
+ *  and writes the choice + the database clock to the SESSION user in one
+ *  statement. Missing/soft-deleted → 404. */
+export async function setMyResearchConsent(
+  actor: Actor,
+  input: unknown,
+): Promise<ResearchConsentDTO> {
+  const { granted } = researchConsentInput.parse(input);
+
+  const row = await userQueries.updateResearchConsent(actor.id, granted);
+  if (!row) throw new NotFoundError("Pengguna tidak ditemukan");
+  return toResearchConsentDTO(row);
 }
 
 /** The /profil Keamanan summary (card S5-05): password set?, Google

@@ -42,6 +42,7 @@ import type { AdminSubject } from "./policy";
 import type {
   AccountSecurityRow,
   PublicUserRow,
+  ResearchConsentRow,
   UserDetailRow,
   UserHistoryRow,
   UserListCountsRow,
@@ -65,6 +66,12 @@ const userColumns = {
   status: users.status,
   lastLoginAt: users.lastLoginAt,
   createdAt: users.createdAt,
+};
+
+// Card S6-05: the consent pair is read only by its own two queries.
+const researchConsentColumns = {
+  researchConsent: users.researchConsent,
+  researchConsentAt: users.researchConsentAt,
 };
 
 const notDeleted = isNull(users.deletedAt);
@@ -114,6 +121,33 @@ export async function updateUserProfile(
     })
     .where(and(eq(users.id, userId), notDeleted))
     .returning(userColumns);
+  return rows[0];
+}
+
+/** Card S6-05: the session user's consent pair. Undefined when the user
+ *  does not exist or is soft-deleted. */
+export async function findResearchConsent(
+  userId: string,
+): Promise<ResearchConsentRow | undefined> {
+  const rows = await db
+    .select(researchConsentColumns)
+    .from(users)
+    .where(and(eq(users.id, userId), notDeleted))
+    .limit(1);
+  return rows[0];
+}
+
+/** Card S6-05: writes BOTH columns in one statement — the choice and the
+ *  database clock — so the pair can never be half-updated. */
+export async function updateResearchConsent(
+  userId: string,
+  granted: boolean,
+): Promise<ResearchConsentRow | undefined> {
+  const rows = await db
+    .update(users)
+    .set({ researchConsent: granted, researchConsentAt: sql`now()` })
+    .where(and(eq(users.id, userId), notDeleted))
+    .returning(researchConsentColumns);
   return rows[0];
 }
 

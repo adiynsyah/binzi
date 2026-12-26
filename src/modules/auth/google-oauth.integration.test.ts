@@ -349,6 +349,49 @@ describe("A-11 Google OAuth (PGlite, mocked provider)", () => {
     expect(welcomeEmailsTo(email)).toHaveLength(1);
   });
 
+  it("a fresh Google account is stored as never asked about research (S6-05)", async () => {
+    const email = "consent.google@example.com";
+    Object.assign(googleProfile, { sub: "google-sub-consent", email });
+
+    const response = await googleLogin("/belajar");
+    expect(response.status).toBe(302);
+
+    const rows = await db
+      .select({
+        researchConsent: users.researchConsent,
+        researchConsentAt: users.researchConsentAt,
+      })
+      .from(users)
+      .where(eq(users.email, email));
+    expect(rows).toEqual([{ researchConsent: null, researchConsentAt: null }]);
+  });
+
+  it("linking Google keeps the local account's research choice (S6-05)", async () => {
+    const email = "consent.linked@example.com";
+    await post("/sign-up/email", {
+      name: "Rina Tester",
+      email,
+      password: TEST_PASSWORD,
+      researchConsent: true,
+    });
+    await markVerified(email);
+    const select = () =>
+      db
+        .select({
+          researchConsent: users.researchConsent,
+          researchConsentAt: users.researchConsentAt,
+        })
+        .from(users)
+        .where(eq(users.email, email));
+    const [before] = await select();
+    expect(before?.researchConsent).toBe(true);
+
+    Object.assign(googleProfile, { sub: "google-sub-consent-linked", email });
+    const response = await googleLogin("/belajar");
+    expect(response.status).toBe(302);
+    expect(await select()).toEqual([before]);
+  });
+
   it("links a verified email/password account instead of duplicating (AUTH-05)", async () => {
     const email = "linked.local@example.com";
     await signUp(email);

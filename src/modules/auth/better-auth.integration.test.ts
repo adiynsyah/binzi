@@ -54,6 +54,7 @@ import {
   LOGIN_FAILED_MESSAGE,
   createAuthInstance,
   recordSessionLogin,
+  researchConsentOnCreate,
   type AuthInstance,
 } from "./better-auth";
 import { createMailCallbacks } from "./email-senders";
@@ -1201,5 +1202,146 @@ describe("recordSessionLogin (S5-06 owner addition 2)", () => {
     expect(spy).toHaveBeenCalledTimes(1);
     expect(String(spy.mock.calls[0]?.[0])).not.toContain("@");
     spy.mockRestore();
+  });
+});
+
+describe("S6-05 research consent at sign-up", () => {
+  async function consentByEmail(email: string) {
+    const rows = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        researchConsent: users.researchConsent,
+        researchConsentAt: users.researchConsentAt,
+      })
+      .from(users)
+      .where(eq(users.email, email));
+    return rows;
+  }
+
+  it("checked box → true + server time, in the sign-up INSERT itself", async () => {
+    const email = "consent.true@example.com";
+    const before = Date.now();
+    const response = await signUp(authHttps, email, TEST_PASSWORD, "10.60.0.1", {
+      researchConsent: true,
+    });
+    expect(response.status, await response.clone().text()).toBe(200);
+
+    const [row] = await consentByEmail(email);
+    expect(row?.researchConsent).toBe(true);
+    expect(row?.researchConsentAt).toBeInstanceOf(Date);
+    expect(row!.researchConsentAt!.getTime()).toBeGreaterThanOrEqual(before - 1_000);
+    expect(row!.researchConsentAt!.getTime()).toBeLessThanOrEqual(Date.now() + 1_000);
+  });
+
+  it("box not sent → false + server time", async () => {
+    const email = "consent.absent@example.com";
+    const response = await signUp(authHttps, email, TEST_PASSWORD, "10.60.0.2");
+    expect(response.status).toBe(200);
+
+    const [row] = await consentByEmail(email);
+    expect(row?.researchConsent).toBe(false);
+    expect(row?.researchConsentAt).toBeInstanceOf(Date);
+  });
+
+  it("explicit false → false + server time", async () => {
+    const email = "consent.false@example.com";
+    const response = await signUp(authHttps, email, TEST_PASSWORD, "10.60.0.3", {
+      researchConsent: false,
+    });
+    expect(response.status).toBe(200);
+
+    const [row] = await consentByEmail(email);
+    expect(row?.researchConsent).toBe(false);
+    expect(row?.researchConsentAt).toBeInstanceOf(Date);
+  });
+
+  it("a duplicate sign-up answers 200 and leaves the existing account untouched", async () => {
+    const email = "consent.dup@example.com";
+    await signUp(authHttps, email, TEST_PASSWORD, "10.60.0.4", {
+      researchConsent: false,
+    });
+    const [original] = await consentByEmail(email);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const duplicate = await callAuth(authHttps, BASE_HTTPS, "/sign-up/email", {
+      body: {
+        name: "Nama Lain",
+        email,
+        password: "Lain12345",
+        researchConsent: true,
+      },
+      ip: "10.60.0.5",
+    });
+    expect(duplicate.status).toBe(200);
+
+    const rows = await consentByEmail(email);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual(original); // same id, name, choice AND time
+  });
+
+  it("fresh and duplicate responses carry exactly the same user keys (enumeration)", async () => {
+    const email = "consent.shape@example.com";
+    const fresh = await signUp(authHttps, email, TEST_PASSWORD, "10.60.0.6", {
+      researchConsent: true,
+    });
+    const duplicate = await signUp(authHttps, email, TEST_PASSWORD, "10.60.0.7", {
+      researchConsent: true,
+    });
+    expect(fresh.status).toBe(200);
+    expect(duplicate.status).toBe(200);
+
+    const freshJson = (await fresh.json()) as { user: Record<string, unknown> };
+    const dupJson = (await duplicate.json()) as { user: Record<string, unknown> };
+    expect(Object.keys(dupJson).sort()).toEqual(Object.keys(freshJson).sort());
+    expect(Object.keys(dupJson.user).sort()).toEqual(
+      Object.keys(freshJson.user).sort(),
+    );
+    // returned: false — neither response reveals the consent pair.
+    expect(freshJson.user).not.toHaveProperty("researchConsent");
+    expect(freshJson.user).not.toHaveProperty("researchConsentAt");
+  });
+
+  it("a client-sent timestamp is refused (400) and no account is created", async () => {
+    const email = "consent.smuggled-at@example.com";
+    const response = await signUp(authHttps, email, TEST_PASSWORD, "10.60.0.8", {
+      researchConsent: true,
+      researchConsentAt: "2020-01-01T00:00:00.000Z",
+    });
+    expect(response.status).toBe(400);
+    expect(await consentByEmail(email)).toHaveLength(0);
+  });
+
+  it("a non-boolean choice is refused (400) and no account is created", async () => {
+    const email = "consent.string@example.com";
+    const response = await signUp(authHttps, email, TEST_PASSWORD, "10.60.0.9", {
+      researchConsent: "true",
+    });
+    expect(response.status).toBe(400);
+    expect(await consentByEmail(email)).toHaveLength(0);
+  });
+});
+
+describe("researchConsentOnCreate (S6-05 hook body)", () => {
+  it("answers { data } on /sign-up/email: choice === true, server time", () => {
+    const result = researchConsentOnCreate(
+      { researchConsent: "yes" },
+      { path: "/sign-up/email" },
+    );
+    expect(result.data.researchConsent).toBe(false);
+    expect(result.data.researchConsentAt).toBeInstanceOf(Date);
+    expect(
+      researchConsentOnCreate({ researchConsent: true }, { path: "/sign-up/email" })
+        .data.researchConsent,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["no endpoint context", undefined],
+    ["the OAuth callback", { path: "/callback/:id" }],
+  ])("stores the never-asked pair for %s, even if a value was smuggled", (_label, ctx) => {
+    expect(researchConsentOnCreate({ researchConsent: true }, ctx)).toEqual({
+      data: { researchConsent: null, researchConsentAt: null },
+    });
   });
 });
