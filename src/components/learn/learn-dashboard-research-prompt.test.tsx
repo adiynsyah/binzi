@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LearnDashboardResearchPrompt } from "./learn-dashboard-research-prompt";
 
 // Card S6-05: the one-time /belajar question — final copy, both buttons
-// send exactly { granted }, success refreshes the server tree (which then
-// stops rendering the card), failure stays visible.
+// look the same (owner review of PR 189) and send exactly { granted },
+// success refreshes the server tree (which then stops rendering the card),
+// failure stays visible.
 
 const mockRouter = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => mockRouter }));
@@ -37,6 +38,16 @@ describe("LearnDashboardResearchPrompt", () => {
     expect(
       screen.getByRole("link", { name: "Baca Kebijakan Privasi" }).getAttribute("href"),
     ).toBe("/kebijakan-privasi");
+  });
+
+  it("gives both answers the same visual weight (no nudge)", () => {
+    render(<LearnDashboardResearchPrompt />);
+    const yes = screen.getByRole("button", { name: "Ya, boleh" });
+    const no = screen.getByRole("button", { name: "Tidak" });
+    expect(yes.className).toBe(no.className);
+    // The secondary style, not the primary fill.
+    expect(yes.className).toContain("bg-surface");
+    expect(yes.className).not.toContain("bg-primary-deep");
   });
 
   it.each([

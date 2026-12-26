@@ -6,6 +6,8 @@
 // successful PUT, router.refresh() re-renders the server tree, which no
 // longer renders the card: hiding it is the server's read, never local
 // state. It blocks nothing and never asks again once a choice exists.
+// Both answers share the SAME secondary style (owner review of PR 189):
+// consent must not be nudged toward either choice.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -77,6 +79,7 @@ export function LearnDashboardResearchPrompt() {
         <Button
           type="button"
           size="md"
+          variant="secondary"
           loading={pending === true}
           loadingLabel="Menyimpan…"
           disabled={busy}
