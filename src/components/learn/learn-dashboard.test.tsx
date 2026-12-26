@@ -290,3 +290,24 @@ describe("CoverBlock (card S1-06)", () => {
     expect(document.querySelector(`img[src="/media/${cover.id}"]`)).toBeTruthy();
   });
 });
+
+describe("LearnDashboard — research question (S6-05)", () => {
+  const dashboard: LearnerDashboardDTO = {
+    enrolled: [],
+    available: [availableCourse("r1")],
+  };
+
+  it("renders the question only when the page asks for it", () => {
+    const { rerender } = render(
+      <LearnDashboard firstName="Dimas" dashboard={dashboard} askResearchConsent />,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Bantu penelitian gizi BINZI?" }),
+    ).toBeTruthy();
+
+    rerender(<LearnDashboard firstName="Dimas" dashboard={dashboard} />);
+    expect(
+      screen.queryByRole("heading", { name: "Bantu penelitian gizi BINZI?" }),
+    ).toBeNull();
+  });
+});
