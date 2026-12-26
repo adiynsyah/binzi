@@ -10,7 +10,9 @@ BINZI memberi edukasi gizi umum. Halaman ini menjelaskan apa yang bisa dan tidak
 
 ## 1. Sifat layanan ini
 
-Seluruh materi, artikel, dan jawaban ahli gizi di BINZI bersifat edukasi gizi umum. Isinya disusun untuk menambah pemahaman, bukan untuk mendiagnosis, mengobati, atau meresepkan apa pun.
+Seluruh materi dan jawaban ahli gizi di BINZI bersifat edukasi gizi umum. Isinya disusun untuk menambah pemahaman, bukan untuk mendiagnosis, mengobati, atau meresepkan apa pun.
+
+<!-- Tambahkan kembali "artikel" setelah S4-03 tayang. -->
 
 ## 2. Bukan pengganti tenaga kesehatan
 
@@ -36,8 +38,10 @@ Untuk kondisi darurat — perdarahan, sesak napas, penurunan kesadaran, atau deh
 
 ## 6. Sumber dan pembaruan
 
-Angka dan anjuran mengacu pada rujukan resmi yang dicantumkan di setiap materi, beserta tanggal tinjauan terakhir oleh ahli gizi kami. Pedoman gizi dapat berubah; materi lama diperbarui atau ditarik bila sudah tidak sesuai.
+Angka dan anjuran mengacu pada rujukan resmi dan ditinjau ahli gizi kami sebelum tayang. Pedoman gizi dapat berubah; materi lama diperbarui atau ditarik bila sudah tidak sesuai.
 
 ## 7. Menemukan kekeliruan?
 
-Jika Anda menemukan informasi yang keliru atau sudah usang, kirim email ke **[halo@binzi.id](mailto:halo@binzi.id)** dengan menyebut judul materi atau artikelnya. Koreksi yang terbukti akan dicatat, dan tanggal tinjau materi itu diperbarui.
+Jika Anda menemukan informasi yang keliru atau sudah usang, kirim email ke **[halo@binzi.id](mailto:halo@binzi.id)** dengan menyebut judul kursus atau materinya. Koreksi yang terbukti akan diperbaiki dan ditinjau ulang oleh ahli gizi kami.
+
+<!-- Tambahkan kembali "artikel" setelah S4-03 tayang. -->

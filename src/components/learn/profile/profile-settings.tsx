@@ -10,6 +10,7 @@ import type { AccountSecurityDTO } from "@/modules/user/service";
 
 import { PasswordRow } from "./password-row";
 import { ProfileNameForm } from "./profile-name-form";
+import { ResearchConsentForm } from "./research-consent-form";
 import { RevokeAllSessionsButton } from "./revoke-all-sessions-button";
 
 // Same eyebrow treatment as the other (learn) pages (my-grades.tsx).
@@ -25,10 +26,14 @@ export type ProfileSettingsProps = {
     memberSince: string;
   };
   security: AccountSecurityDTO;
+  /** Card S6-05 "Penelitian": the stored choice (null = never asked) and
+   *  its time, pre-formatted server-side (null = never chosen). */
+  research: { granted: boolean | null; changedAtLabel: string | null };
 };
 
 const DATA_HEADING_ID = "profil-data-heading";
 const KEAMANAN_HEADING_ID = "profil-keamanan-heading";
+const PENELITIAN_HEADING_ID = "profil-penelitian-heading";
 
 /** One Keamanan row (9c/9e): light-gray inner card, title + caption left,
  *  action right; stacks below 640. The action container renders only when
@@ -61,7 +66,11 @@ function SecurityRow({
   );
 }
 
-export function ProfileSettings({ profile, security }: ProfileSettingsProps) {
+export function ProfileSettings({
+  profile,
+  security,
+  research,
+}: ProfileSettingsProps) {
   return (
     <div className="max-w-[59rem]">
       <p className={EYEBROW_CLASS}>Belajar / Profil</p>
@@ -133,6 +142,24 @@ export function ProfileSettings({ profile, security }: ProfileSettingsProps) {
               title="Sesi aktif"
               caption={`${security.activeSessionCount} perangkat`}
               action={<RevokeAllSessionsButton />}
+            />
+          </div>
+        </section>
+
+        <section
+          aria-labelledby={PENELITIAN_HEADING_ID}
+          className="rounded-card border border-border bg-surface p-4 sm:p-6"
+        >
+          <h2
+            id={PENELITIAN_HEADING_ID}
+            className="text-lg font-black tracking-tight text-text"
+          >
+            Penelitian
+          </h2>
+          <div className="mt-4">
+            <ResearchConsentForm
+              granted={research.granted}
+              changedAtLabel={research.changedAtLabel}
             />
           </div>
         </section>

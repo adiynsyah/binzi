@@ -62,6 +62,18 @@
 //   length-checks there), and /change-password reserves a per-user
 //   5-per-15-min bucket AFTER the session is read — anonymous callers
 //   never create bucket rows.
+// - Card S6-05: research consent (Kebijakan Privasi §4). `researchConsent`
+//   is the ONE client-settable user field (boolean, validated); its
+//   timestamp `researchConsentAt` is `input: false`, so a smuggled value is
+//   a 400 and the client never sends a time. `user.create.before`
+//   (`researchConsentOnCreate`) decides the stored pair inside the sign-up
+//   INSERT itself: /sign-up/email → (choice === true, server now); every
+//   other creator (Google, no endpoint context) → (null, null) = "never
+//   asked". A duplicate-email sign-up returns Better Auth's synthetic 200
+//   BEFORE createUser, so no hook runs and the existing row is untouched.
+//   Both fields are `returned: false`, keeping the synthetic and the real
+//   response shape-identical (enumeration, §14.2). /update-user stays
+//   disabled, so PUT /api/user/research-consent is the only later writer.
 // - Card S5-06: sign-in gate for deactivated accounts, in
 //   `databaseHooks.session.create.before` — it runs AFTER the password
 //   check, so a wrong password stays the ordinary 401 and the account
@@ -87,6 +99,7 @@ import {
 import type { BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import * as schema from "@/db/schema";
 import { accounts, sessions, users } from "@/db/schema";
@@ -698,6 +711,34 @@ export function createOAuthUserInfoGate(deps: AuthDeps) {
   };
 }
 
+/** Stored research-consent pair (card S6-05). */
+type ResearchConsentPair = {
+  researchConsent: boolean | null;
+  researchConsentAt: Date | null;
+};
+
+/**
+ * Card S6-05 `user.create.before` body (exported for unit tests). MUST
+ * answer `{ data }`: Better Auth 1.7.7 (db/with-hooks.mjs) merges only a
+ * `data` key and silently ignores any other object. The endpoint context
+ * is undefined outside an auth request (tryGetCurrentAuthEndpointContext)
+ * — that, like every non-email sign-up path, stores "never asked".
+ */
+export function researchConsentOnCreate(
+  user: Record<string, unknown>,
+  ctx: { path?: string } | null | undefined,
+): { data: ResearchConsentPair } {
+  if (ctx?.path === SIGN_UP_EMAIL_PATH) {
+    return {
+      data: {
+        researchConsent: user.researchConsent === true,
+        researchConsentAt: new Date(),
+      },
+    };
+  }
+  return { data: { researchConsent: null, researchConsentAt: null } };
+}
+
 /** Card S5-06: stable code of the deactivated-account refusal (email 403
  *  body code and the Google `?error=` value). */
 export const ACCOUNT_SUSPENDED_CODE = "account_suspended";
@@ -791,6 +832,20 @@ export function createAuthInstance(deps: AuthDeps) {
           input: false,
           returned: true,
         },
+        // Card S6-05 — see the header note and researchConsentOnCreate.
+        researchConsent: {
+          type: "boolean",
+          required: false,
+          input: true,
+          returned: false,
+          validator: { input: z.boolean() },
+        },
+        researchConsentAt: {
+          type: "date",
+          required: false,
+          input: false,
+          returned: false,
+        },
       },
       /**
        * A-11 profile + linking gate — see `createOAuthUserInfoGate` (exported
@@ -834,6 +889,7 @@ export function createAuthInstance(deps: AuthDeps) {
     databaseHooks: {
       user: {
         create: {
+          before: async (user, ctx) => researchConsentOnCreate(user, ctx),
           after: async (created) => {
             // NTF-01 welcome for Google-created accounts (A-11): they never
             // pass the A-10 verification event. Credential sign-ups are always

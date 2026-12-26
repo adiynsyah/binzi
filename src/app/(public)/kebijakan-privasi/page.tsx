@@ -1,15 +1,28 @@
-// /kebijakan-privasi "Segera hadir" (card S5-01 §5) — the legal copy
-// (12c) is written and reviewed outside this card; the page exists so the
-// footer link is not a 404 at the demo.
+// /kebijakan-privasi (card S6-05; screens 12c, 12f, 12t). Static page —
+// the copy lives in kebijakan-privasi-content.tsx, verbatim from
+// docs/content/legal/kebijakan-privasi.md; indexable.
 import type { Metadata } from "next";
 
-import { ComingSoon } from "@/components/public/coming-soon";
+import {
+  KEBIJAKAN_PRIVASI_LEAD,
+  KEBIJAKAN_PRIVASI_SECTIONS,
+} from "@/components/public/legal/kebijakan-privasi-content";
+import { LegalPage } from "@/components/public/legal/legal-page";
+import { SITE_ORIGIN } from "@/config/legal";
 
 export const metadata: Metadata = {
   title: "Kebijakan Privasi — BINZI",
-  robots: { index: false },
+  description: KEBIJAKAN_PRIVASI_LEAD,
+  alternates: { canonical: `${SITE_ORIGIN}/kebijakan-privasi` },
 };
 
 export default function KebijakanPrivasiPage() {
-  return <ComingSoon title="Kebijakan Privasi" />;
+  return (
+    <LegalPage
+      breadcrumb="Kebijakan Privasi"
+      title="Kebijakan Privasi"
+      lead={KEBIJAKAN_PRIVASI_LEAD}
+      sections={KEBIJAKAN_PRIVASI_SECTIONS}
+    />
+  );
 }

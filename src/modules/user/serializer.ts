@@ -111,6 +111,35 @@ export function toAccountSecurityDTO(
   };
 }
 
+// ------------------------------------------- card S6-05 research consent
+
+/** Row shape of the two consent columns (null pair = never asked). */
+export type ResearchConsentRow = {
+  researchConsent: boolean | null;
+  researchConsentAt: Date | null;
+};
+
+/** `granted: null` = never asked (the /belajar prompt shows); otherwise
+ *  the latest choice and the server time it was made, as ISO. */
+export type ResearchConsentDTO = {
+  granted: boolean | null;
+  changedAt: string | null;
+};
+
+export function toResearchConsentDTO(
+  row: ResearchConsentRow,
+): ResearchConsentDTO {
+  // The DB CHECK keeps the pair together; a half-filled row cannot exist,
+  // but the DTO still never reports a choice without its time.
+  if (row.researchConsent === null || row.researchConsentAt === null) {
+    return { granted: null, changedAt: null };
+  }
+  return {
+    granted: row.researchConsent,
+    changedAt: row.researchConsentAt.toISOString(),
+  };
+}
+
 // ------------------------------------------------ card S5-06 CMS users
 
 type Role = UserRow["role"];

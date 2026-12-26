@@ -43,6 +43,8 @@ const EMAIL_ERROR_COPY = "Format email belum benar — contoh: nama@email.com";
 const ACCOUNT_SUSPENDED_DESCRIPTION =
   "Progress dan nilai Anda tetap aman. Bila menurut Anda ini keliru, hubungi pengelola BINZI.";
 const PASSWORD_ERROR_COPY = "Minimal 8 karakter dan mengandung huruf serta angka";
+const LEGAL_LINK_CLASS =
+  "font-bold text-primary-deep underline underline-offset-2 transition-colors duration-200 ease-out hover:text-primary-deeper";
 
 export type LoginFormProps = {
   /** Validated `?next=` path, or null when missing/unsafe. */
@@ -395,9 +397,28 @@ export function LoginForm({
         ) : null}
       </div>
 
+      {/* S6-05: same new-tab legal links as the sign-up form — a click
+          never throws away what was typed. */}
       <p className={cn("text-center text-sm text-text-meta")}>
-        Dengan masuk, Anda menyetujui Syarat &amp; Ketentuan serta Kebijakan
-        Privasi.
+        Dengan masuk, Anda menyetujui{" "}
+        <Link
+          href="/syarat-ketentuan"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={LEGAL_LINK_CLASS}
+        >
+          Syarat &amp; Ketentuan
+        </Link>{" "}
+        serta{" "}
+        <Link
+          href="/kebijakan-privasi"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={LEGAL_LINK_CLASS}
+        >
+          Kebijakan Privasi
+        </Link>
+        .
       </p>
     </form>
   );

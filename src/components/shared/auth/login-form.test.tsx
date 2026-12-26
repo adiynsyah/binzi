@@ -484,3 +484,17 @@ describe("LoginForm", () => {
     ).toBeTruthy();
   });
 });
+
+describe("LoginForm legal links (S6-05)", () => {
+  it("links S&K and Kebijakan Privasi in a new tab", () => {
+    renderForm();
+    const terms = screen.getByRole("link", { name: "Syarat & Ketentuan" });
+    const privacy = screen.getByRole("link", { name: "Kebijakan Privasi" });
+    expect(terms.getAttribute("href")).toBe("/syarat-ketentuan");
+    expect(privacy.getAttribute("href")).toBe("/kebijakan-privasi");
+    for (const link of [terms, privacy]) {
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+  });
+});

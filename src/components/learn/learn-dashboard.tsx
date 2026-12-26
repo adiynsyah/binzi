@@ -26,12 +26,17 @@ import type {
   LearnerDashboardDTO,
 } from "@/modules/progress/service";
 
+import { LearnDashboardResearchPrompt } from "./learn-dashboard-research-prompt";
 import { StartCourseButton } from "./start-course-button";
 
 export type LearnDashboardProps = {
   /** Empty string drops the name part of the greeting (A-14b rule). */
   firstName: string;
   dashboard: LearnerDashboardDTO;
+  /** Card S6-05: true only while the user's research consent is still
+   *  null — the page decides from the server read; the card then renders
+   *  above the course lists. */
+  askResearchConsent?: boolean;
 };
 
 /** The course cover every course block shares — the ONE cover block
@@ -344,7 +349,11 @@ function RightColumn({
   );
 }
 
-export function LearnDashboard({ firstName, dashboard }: LearnDashboardProps) {
+export function LearnDashboard({
+  firstName,
+  dashboard,
+  askResearchConsent = false,
+}: LearnDashboardProps) {
   const isNewParticipant = dashboard.enrolled.length === 0;
   // State A: the featured course is available[0] and must not repeat in
   // "Kursus lainnya" (card §3.D). State B: no featured card, so the whole
@@ -384,6 +393,8 @@ export function LearnDashboard({ firstName, dashboard }: LearnDashboardProps) {
           </p>
         </>
       ) : null}
+
+      {askResearchConsent ? <LearnDashboardResearchPrompt /> : null}
 
       <div className="mt-8 grid gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div>

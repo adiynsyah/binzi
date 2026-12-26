@@ -6,8 +6,15 @@
 // Property names stay camelCase because they are the field keys Better Auth
 // resolves through the Drizzle adapter; physical column and table names are
 // snake_case/plural per the PRD notation.
+//
+// Card S6-05: research consent (Kebijakan Privasi §4). `null` = never asked
+// (every pre-existing account and Google sign-ups); true/false = the user's
+// latest choice, with `research_consent_at` the SERVER time it was made. The
+// CHECK keeps both columns null together or filled together.
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   pgEnum,
   pgTable,
@@ -29,25 +36,36 @@ export const userStatusEnum = pgEnum("user_status", [
   "DELETED",
 ]);
 
-export const users = pgTable("users", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
-  emailVerified: boolean("email_verified").default(false).notNull(),
-  image: text("image"),
-  role: userRoleEnum("role").default("MEMBER").notNull(),
-  status: userStatusEnum("status").default("ACTIVE").notNull(),
-  phone: text("phone"),
-  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull().unique(),
+    emailVerified: boolean("email_verified").default(false).notNull(),
+    image: text("image"),
+    role: userRoleEnum("role").default("MEMBER").notNull(),
+    status: userStatusEnum("status").default("ACTIVE").notNull(),
+    phone: text("phone"),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    researchConsent: boolean("research_consent"),
+    researchConsentAt: timestamp("research_consent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    check(
+      "users_research_consent_pair_check",
+      sql`(${table.researchConsent} is null) = (${table.researchConsentAt} is null)`,
+    ),
+  ],
+);
 
 export const sessions = pgTable(
   "sessions",

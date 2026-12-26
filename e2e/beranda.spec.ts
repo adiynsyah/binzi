@@ -320,13 +320,11 @@ test.describe("beranda", () => {
   test("halaman segera hadir: 200, h1, noindex, nav current di /kursus", async ({
     page,
   }, testInfo) => {
+    // S6-05: /tentang and the three legal pages left this list — they
+    // carry final text and are indexable (legal-tentang.spec.ts).
     const pages: readonly [string, string][] = [
       ["/artikel", "Artikel"],
-      ["/tentang", "Tentang Kami"],
       ["/cari", "Cari"],
-      ["/kebijakan-privasi", "Kebijakan Privasi"],
-      ["/syarat-ketentuan", "Syarat & Ketentuan"],
-      ["/disclaimer", "Disclaimer medis"],
     ];
     for (const [path, title] of pages) {
       const response = await page.goto(path);

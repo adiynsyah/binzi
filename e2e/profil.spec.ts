@@ -84,7 +84,11 @@ test("1. ubah nama + tata letak 360–1280", async ({ page }) => {
   // name up through router.refresh().
   const newName = `Nama Baru ${randomToken("pr")}`;
   await page.getByLabel("Nama lengkap").fill(newName);
-  await page.getByRole("button", { name: "Simpan perubahan" }).click();
+  // Scoped to Data akun: S6-05's Penelitian section has its own
+  // "Simpan perubahan".
+  await dataSection(page)
+    .getByRole("button", { name: "Simpan perubahan" })
+    .click();
   await expect(page.getByText("Nama disimpan.")).toBeVisible();
   await expect(
     dataSection(page).getByText(newName, { exact: true }),
@@ -122,7 +126,7 @@ test("1. ubah nama + tata letak 360–1280", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/profil");
   await expectTouchTarget(
-    page.getByRole("button", { name: "Simpan perubahan" }),
+    dataSection(page).getByRole("button", { name: "Simpan perubahan" }),
     "Simpan perubahan",
   );
   await expectTouchTarget(

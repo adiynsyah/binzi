@@ -42,6 +42,18 @@ export const updateNameInput = z.strictObject({
   name: nameField,
 });
 
+// Card S6-05: PUT /api/user/research-consent. The choice ONLY — the time is
+// the server's, and the target is the session user — so any other key
+// (consentAt, userId, …) is a 400, never silently stripped.
+export const researchConsentInput = z.strictObject({
+  granted: z.boolean(),
+});
+
+/** The one consent sentence (card S6-05 copy), shared by the sign-up box
+ *  and the /profil "Penelitian" box so the two can never drift. */
+export const RESEARCH_CONSENT_LABEL =
+  "Boleh pakai data belajar saya, tanpa nama, untuk penelitian ahli gizi BINZI. Tidak wajib; bisa diubah kapan saja di Profil.";
+
 // ------------------------------------------------ card S5-06 CMS users
 
 /** Every assignable role, in rank order — equal to userRoleEnum.enumValues
@@ -144,3 +156,4 @@ export type SetStatusInput = z.infer<typeof setStatusInput>;
 export type GetUserInput = z.infer<typeof getUserInput>;
 export type UpdateProfileInput = z.infer<typeof updateProfileInput>;
 export type UpdateNameInput = z.infer<typeof updateNameInput>;
+export type ResearchConsentInput = z.infer<typeof researchConsentInput>;

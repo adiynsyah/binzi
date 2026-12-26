@@ -22,12 +22,26 @@ vi.mock("next/navigation", () => ({
   useRouter: () => mockRouter,
 }));
 
+// S6-05: the Penelitian Checkbox sits inside a <form>, so Radix mounts its
+// bubble input, which needs ResizeObserver (absent in jsdom) — same stub
+// as register-form.test.tsx.
+class ResizeObserverStub {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+if (!("ResizeObserver" in globalThis)) {
+  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+}
+
 const PROFILE = {
   name: "Rina Tester",
   email: "rina@example.com",
   emailVerified: true,
   memberSince: "24 Agu 2026",
 };
+
+const RESEARCH = { granted: null, changedAtLabel: null };
 
 const SECURITY: AccountSecurityDTO = {
   hasPassword: true,
@@ -41,18 +55,19 @@ beforeEach(() => {
 
 describe("ProfileSettings", () => {
   it("renders the eyebrow and exactly one h1", () => {
-    render(<ProfileSettings profile={PROFILE} security={SECURITY} />);
+    render(<ProfileSettings research={RESEARCH} profile={PROFILE} security={SECURITY} />);
     expect(screen.getByText("Belajar / Profil")).toBeTruthy();
     expect(
       screen.getByRole("heading", { level: 1, name: "Profil & pengaturan" }),
     ).toBeTruthy();
-    // h1 + 2× h2 + 3× h3 (Password, Google, Sesi aktif).
-    expect(screen.getAllByRole("heading")).toHaveLength(6);
+    // h1 + 3× h2 (Data akun, Keamanan, Penelitian) + 3× h3 (Password,
+    // Google, Sesi aktif).
+    expect(screen.getAllByRole("heading")).toHaveLength(7);
   });
 
   it("shows the identity row: member since, initials avatar (no <img>)", () => {
     const { container } = render(
-      <ProfileSettings profile={PROFILE} security={SECURITY} />,
+      <ProfileSettings research={RESEARCH} profile={PROFILE} security={SECURITY} />,
     );
     expect(screen.getByText("Rina Tester")).toBeTruthy();
     expect(screen.getByText("Anggota sejak 24 Agu 2026")).toBeTruthy();
@@ -60,7 +75,7 @@ describe("ProfileSettings", () => {
   });
 
   it("marks the section headings and wires them with aria-labelledby", () => {
-    render(<ProfileSettings profile={PROFILE} security={SECURITY} />);
+    render(<ProfileSettings research={RESEARCH} profile={PROFILE} security={SECURITY} />);
     const data = screen.getByRole("heading", { name: "Data akun" });
     const keamanan = screen.getByRole("heading", { name: "Keamanan" });
     expect(data.id).toBe("profil-data-heading");
@@ -76,7 +91,7 @@ describe("ProfileSettings", () => {
   });
 
   it("email stays a read-only display field carrying the value", () => {
-    render(<ProfileSettings profile={PROFILE} security={SECURITY} />);
+    render(<ProfileSettings research={RESEARCH} profile={PROFILE} security={SECURITY} />);
     const input = screen.getByLabelText("Email") as HTMLInputElement;
     expect(input.value).toBe("rina@example.com");
     expect(input.readOnly).toBe(true);
@@ -85,13 +100,13 @@ describe("ProfileSettings", () => {
 
   it("the verified row follows emailVerified", () => {
     const { unmount } = render(
-      <ProfileSettings profile={PROFILE} security={SECURITY} />,
+      <ProfileSettings research={RESEARCH} profile={PROFILE} security={SECURITY} />,
     );
     expect(screen.getByText("Email terverifikasi")).toBeTruthy();
     unmount();
 
     render(
-      <ProfileSettings
+      <ProfileSettings research={RESEARCH}
         profile={{ ...PROFILE, emailVerified: false }}
         security={SECURITY}
       />,
@@ -101,7 +116,7 @@ describe("ProfileSettings", () => {
 
   it("googleLinked switches the Akun Google row and its caption", () => {
     const { unmount } = render(
-      <ProfileSettings profile={PROFILE} security={SECURITY} />,
+      <ProfileSettings research={RESEARCH} profile={PROFILE} security={SECURITY} />,
     );
     expect(screen.getByText("Akun Google tertaut")).toBeTruthy();
     expect(
@@ -112,7 +127,7 @@ describe("ProfileSettings", () => {
     unmount();
 
     render(
-      <ProfileSettings
+      <ProfileSettings research={RESEARCH}
         profile={PROFILE}
         security={{ ...SECURITY, googleLinked: false }}
       />,
@@ -121,7 +136,7 @@ describe("ProfileSettings", () => {
   });
 
   it("Sesi aktif shows the device count and the revoke action", () => {
-    render(<ProfileSettings profile={PROFILE} security={SECURITY} />);
+    render(<ProfileSettings research={RESEARCH} profile={PROFILE} security={SECURITY} />);
     expect(
       screen.getByRole("heading", { name: "Sesi aktif" }),
     ).toBeTruthy();
@@ -133,7 +148,7 @@ describe("ProfileSettings", () => {
 
   it("hasPassword=false swaps the change form for the /lupa-password link", () => {
     render(
-      <ProfileSettings
+      <ProfileSettings research={RESEARCH}
         profile={PROFILE}
         security={{ ...SECURITY, hasPassword: false }}
       />,

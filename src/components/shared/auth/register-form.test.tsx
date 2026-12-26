@@ -105,7 +105,7 @@ describe("RegisterForm", () => {
     signUpEmail.mockResolvedValue({ data: { user: { id: "u1" } }, error: null } as never);
     renderForm();
     fillValidValues();
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Saya menyetujui/ }));
     fireEvent.click(screen.getByRole("button", { name: "Buat Akun Gratis" }));
     await waitFor(() => {
       expect(signUpEmail).toHaveBeenCalledWith(
@@ -113,6 +113,7 @@ describe("RegisterForm", () => {
           name: "Rina Kusuma",
           email: "rina@email.com",
           password: "binzi2026",
+          researchConsent: false,
           callbackURL: "/daftar/verifikasi",
         },
         expect.objectContaining({
@@ -128,7 +129,7 @@ describe("RegisterForm", () => {
     signUpEmail.mockResolvedValue({ data: { user: { id: "u1" } }, error: null } as never);
     renderForm();
     fillValidValues();
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Saya menyetujui/ }));
     fireEvent.click(screen.getByRole("button", { name: "Buat Akun Gratis" }));
     expect(await screen.findByText("Cek email Anda.")).toBeTruthy();
     expect(
@@ -147,7 +148,7 @@ describe("RegisterForm", () => {
     });
     renderForm();
     fillValidValues();
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Saya menyetujui/ }));
     fireEvent.click(screen.getByRole("button", { name: "Buat Akun Gratis" }));
     expect(
       await screen.findByText(
@@ -207,7 +208,7 @@ describe("RegisterForm", () => {
     // The consent Checkbox receives field.ref (Radix forwards it to the
     // root button), so the missing consent is focused, not just flagged.
     await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByRole("checkbox"));
+      expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: /Saya menyetujui/ }));
     });
     expect(signUpEmail).not.toHaveBeenCalled();
   });
@@ -226,7 +227,7 @@ describe("RegisterForm", () => {
     fillValidValues();
     // Consent must pass validation FIRST — the card allows field validation
     // to run; the guard only owns the request (C-08 a2).
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Saya menyetujui/ }));
     // Enter: RHF's resolver is async, so the guard runs after a microtask —
     // findByText waits for the notice; only then is "no request" meaningful.
     fireEvent.submit(container.querySelector("form") as HTMLFormElement);
@@ -273,5 +274,55 @@ describe("RegisterForm", () => {
         "Tidak bisa melanjutkan dengan Google. Coba lagi, atau lanjut dengan email.",
       ),
     ).toBeTruthy();
+  });
+});
+
+describe("RegisterForm legal links + research consent (S6-05)", () => {
+  it("turns the S&K and Kebijakan Privasi marks into new-tab links", () => {
+    renderForm();
+    const terms = screen.getByRole("link", { name: "Syarat & Ketentuan" });
+    expect(terms.getAttribute("href")).toBe("/syarat-ketentuan");
+    const privacyLinks = screen.getAllByRole("link", { name: "Kebijakan Privasi" });
+    // One in the required box, one after the research sentence.
+    expect(privacyLinks).toHaveLength(2);
+    for (const link of [terms, ...privacyLinks]) {
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+  });
+
+  it("offers an optional research box, unchecked by default", () => {
+    renderForm();
+    const research = screen.getByRole("checkbox", {
+      name: /Boleh pakai data belajar saya, tanpa nama, untuk penelitian ahli gizi BINZI\. Tidak wajib; bisa diubah kapan saja di Profil\./,
+    });
+    expect(research.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("signs up without the research box (it is not required)", async () => {
+    signUpEmail.mockResolvedValue({ data: { user: { id: "u1" } }, error: null } as never);
+    renderForm();
+    fillValidValues();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Saya menyetujui/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Buat Akun Gratis" }));
+    await waitFor(() => {
+      expect(signUpEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ researchConsent: false }),
+        expect.anything(),
+      );
+    });
+  });
+
+  it("sends researchConsent: true when checked — and never a time", async () => {
+    signUpEmail.mockResolvedValue({ data: { user: { id: "u1" } }, error: null } as never);
+    renderForm();
+    fillValidValues();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Saya menyetujui/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Boleh pakai data belajar/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Buat Akun Gratis" }));
+    await waitFor(() => expect(signUpEmail).toHaveBeenCalled());
+    const body = signUpEmail.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(body.researchConsent).toBe(true);
+    expect(Object.keys(body)).not.toContain("researchConsentAt");
   });
 });
