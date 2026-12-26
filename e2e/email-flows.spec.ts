@@ -66,6 +66,49 @@ test.describe("daftar & verifikasi", () => {
     );
   });
 
+  // Card S6-05 e2e (a): the research box ticked at sign-up is stored with
+  // the account, so /belajar never asks again and /profil shows it ticked.
+  test("research box at sign-up → verified → /belajar without the question → /profil ticked", async ({
+    page,
+  }) => {
+    const email = uniqueEmail("research");
+    const offset = await mailLogOffset();
+
+    await page.goto("/daftar");
+    await page.getByLabel("Nama lengkap").fill("E2E Research");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(randomPassword());
+    await page.locator("#register-consent").check();
+    await page.locator("#register-research-consent").check();
+    const submit = page.getByRole("button", { name: "Buat Akun Gratis" });
+    await waitForCaptchaArmed(submit);
+    await submit.click();
+    await expect(page.getByText("Cek email Anda.")).toBeVisible();
+
+    const link = await waitForMailLink({
+      sinceLine: offset,
+      email,
+      linkPathIncludes: "/verify-email",
+      verifyJwtEmail: true,
+    });
+    await page.goto(link);
+    await expect(page.getByRole("heading", { name: "Akun aktif" })).toBeVisible();
+
+    await page.goto("/belajar");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      "Selamat datang",
+    );
+    await expect(
+      page.getByRole("heading", { name: "Bantu penelitian gizi BINZI?" }),
+    ).toHaveCount(0);
+
+    await page.goto("/profil");
+    await expect(
+      page.getByRole("checkbox", { name: /Boleh pakai data belajar saya/ }),
+    ).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByText(/^Terakhir diubah /)).toBeVisible();
+  });
+
   test("corrupted verification token → not-active state (?error=…)", async ({
     page,
     request,
