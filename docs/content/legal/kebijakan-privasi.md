@@ -23,7 +23,7 @@ Kami tidak menyimpan data kesehatan: tidak ada riwayat penyakit, hasil lab, bera
 
 - **Menjalankan layanan yang Anda minta** (dasar: pelaksanaan perjanjian saat Anda mendaftar): mengautentikasi akun, menyimpan progress dan nilai, mengirim email verifikasi, reset kata sandi, dan email layanan lain.
 - **Keamanan** (dasar: kepentingan yang sah): mencegah bot dan percobaan masuk berulang, serta menyelidiki penyalahgunaan.
-- **Evaluasi dan penelitian materi** (dasar: persetujuan Anda): kami menanyakannya sekali, lewat centang terpisah saat mendaftar atau saat Anda pertama kali masuk. Persetujuan ini tidak wajib dan bisa diubah kapan saja di halaman Profil atau lewat [halo@binzi.id](mailto:halo@binzi.id). Bila Anda setuju, tim BINZI dapat menganalisis data belajar Anda untuk menilai seberapa efektif materi membantu peserta memahami gizi. Hasil yang dipublikasikan hanya dalam bentuk gabungan, tanpa nama, email, atau data lain yang bisa menunjuk ke Anda. Data peserta yang tidak memberi persetujuan tidak ikut dianalisis.
+- **Evaluasi dan penelitian materi** (dasar: persetujuan Anda): kami menanyakannya sekali: lewat centang terpisah saat mendaftar, atau di halaman Belajar bila Anda belum pernah ditanya. Persetujuan ini tidak wajib dan bisa diubah kapan saja di halaman Profil atau lewat [halo@binzi.id](mailto:halo@binzi.id). Bila Anda setuju, tim BINZI dapat menganalisis data belajar Anda untuk menilai seberapa efektif materi membantu peserta memahami gizi. Hasil yang dipublikasikan hanya dalam bentuk gabungan, tanpa nama, email, atau data lain yang bisa menunjuk ke Anda. Data peserta yang tidak memberi persetujuan tidak ikut dianalisis.
 
 ## 5. Konsultasi lewat WhatsApp
 

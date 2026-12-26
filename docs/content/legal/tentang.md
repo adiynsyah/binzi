@@ -4,17 +4,21 @@
 
 ## Apa itu BINZI
 
-BINZI adalah tempat belajar gizi berbahasa Indonesia: kursus video pendek, quiz berpembahasan, dan artikel yang bisa dibaca siapa saja. Semuanya gratis, dan tidak ada materi kesehatan yang tayang sebelum ditinjau ahli gizi.
+BINZI adalah tempat belajar gizi berbahasa Indonesia: kursus video pendek dan quiz berpembahasan. Semuanya gratis, dan tidak ada materi kesehatan yang tayang sebelum ditinjau ahli gizi.
 
-Kami membuatnya karena informasi gizi di internet melimpah tetapi sulit dipercaya: potongan video tanpa sumber, klaim kemasan yang menyesatkan, dan saran yang berganti tiap pekan. BINZI memilih jalan yang lebih lambat: setiap materi punya rujukan, peninjau, dan tanggal tinjau.
+<!-- Tambahkan kembali "artikel" setelah S4-03 tayang. -->
+
+Kami membuatnya karena informasi gizi di internet melimpah tetapi sulit dipercaya: potongan video tanpa sumber, klaim kemasan yang menyesatkan, dan saran yang berganti tiap pekan. BINZI memilih jalan yang lebih lambat: setiap kursus disusun dari rujukan resmi dan ditinjau ahli gizi sebelum tayang.
 
 ## Misi kami
 
 Membuat pengetahuan gizi yang benar jadi mudah dipahami, gratis diakses, dan bisa diperiksa asalnya.
 
 - Gratis, tanpa kursus berbayar tersembunyi.
-- Setiap materi dan artikel ditinjau ahli gizi sebelum tayang.
+- Setiap materi ditinjau ahli gizi sebelum tayang.
 - Ringan di kuota: video pendek, bisa dilanjutkan kapan saja dari HP.
+
+<!-- Tambahkan kembali "artikel" setelah S4-03 tayang. -->
 
 ## Untuk siapa
 
@@ -27,7 +31,7 @@ Empat langkah, tanpa jalan pintas. Sebuah materi tidak bisa berpindah ke tahap b
 1. **Riset dan naskah.** Penulis konten menyusun kerangka dan naskah dari rujukan primer, bukan dari rangkuman internet. Setiap angka dicatat asalnya.
 2. **Tinjauan ahli gizi.** Ahli gizi memeriksa akurasi isi. Nama peninjau dan tanggal tinjauan wajib terisi; tanpa itu konten tidak bisa ditayangkan.
 3. **Publikasi.** Materi berpindah dari Draf ke Menunggu tinjauan, lalu Tayang. Admin yang menayangkan materi, setelah tinjauan ahli gizi selesai.
-4. **Pembaruan berkala.** Tanggal tinjau tercantum di setiap materi. Bila rujukan berubah, materi direvisi dan ditinjau ulang.
+4. **Pembaruan berkala.** Bila rujukan berubah, materi direvisi dan ditinjau ulang oleh ahli gizi.
 
 ## Sumber rujukan kami
 
@@ -45,7 +49,9 @@ Tim kecil: satu ahli gizi yang memverifikasi seluruh konten, dan satu engineer y
 **Pundra Dara Avindharin, S.Tr.Gz, M.K.M**
 Ahli gizi · Peninjau dan konsultan
 Nutrisionis
-Memverifikasi seluruh materi, artikel, dan soal quiz, serta menjawab pertanyaan pembaca lewat WhatsApp. 8 tahun mendampingi ibu hamil dan keluarga menyusun menu harian.
+Memverifikasi seluruh materi dan soal quiz, serta menjawab pertanyaan pembaca lewat WhatsApp. 8 tahun mendampingi ibu hamil dan keluarga menyusun menu harian.
+
+<!-- Tambahkan kembali "artikel" setelah S4-03 tayang. -->
 
 **Adiyansyah Dwi Putra**
 Engineer · Pengembang platform

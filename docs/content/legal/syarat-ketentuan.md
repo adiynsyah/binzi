@@ -25,11 +25,13 @@ Seluruh video, teks materi, gambar, dan soal quiz adalah milik BINZI dan penulis
 - Setiap quiz hanya punya satu kesempatan, dan nilainya tercatat sekali.
 - Kursus yang sudah selesai boleh diulang dari awal. Mengulang membuka satu kesempatan baru untuk setiap quiz; nilai siklus sebelumnya tetap tercatat sebagai riwayat.
 - Upaya memanipulasi nilai — memakai skrip otomatis, berbagi kunci jawaban, atau mengakali pengiriman jawaban — dapat berujung pada penghapusan nilai dan penonaktifan akun.
-- Jika terjadi gangguan teknis saat mengerjakan quiz, laporkan lewat tombol laporan di halaman quiz. Setiap reset oleh admin dicatat beserta alasannya.
+- Jika terjadi gangguan teknis saat mengerjakan quiz, laporkan lewat tautan "Laporkan gangguan" di layar hasil quiz. Setiap reset oleh admin dicatat beserta alasannya.
 
 ## 5. Ketersediaan layanan
 
-Seluruh kursus dan artikel gratis. Karena gratis, kami tidak menjanjikan layanan tersedia tanpa henti. Layanan dapat berhenti sementara untuk pemeliharaan, dan materi dapat diperbarui, dipindahkan, atau ditarik sewaktu-waktu.
+Seluruh kursus gratis. Karena gratis, kami tidak menjanjikan layanan tersedia tanpa henti. Layanan dapat berhenti sementara untuk pemeliharaan, dan materi dapat diperbarui, dipindahkan, atau ditarik sewaktu-waktu.
+
+<!-- Tambahkan kembali "artikel" setelah S4-03 tayang. -->
 
 ## 6. Penangguhan dan penghapusan akun
 
