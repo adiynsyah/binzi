@@ -6,7 +6,7 @@ Seperti Sprint 1, kartu ditulis **satu per satu menjelang sesinya**, terhadap `m
 
 | Kartu | Isi | Perkiraan | Migrasi |
 |---|---|---|---|
-| [S4-01](S4-01-fondasi-artikel-kategori-tag.md) | Migrasi `0005` untuk seluruh modul; CMS kategori & tag (23a–23d, 23t): buat, sunting, ganti slug + redirect, urutkan, hapus/tolak, pindah massal, gabung & hapus tag | ±1,5 hari | `0005` |
+| [S4-01](S4-01-fondasi-artikel-kategori-tag.md) | Migrasi `0006` untuk seluruh modul; CMS kategori & tag (23a–23d, 23t): buat, sunting, ganti slug + redirect, urutkan, hapus/tolak, pindah massal, gabung & hapus tag | ±1,5 hari | `0006` |
 | S4-02 | CMS artikel: daftar `/cms/artikel` (19c, 19e), editor `/cms/artikel/{id}` (20a, 20c, 20e) di atas editor TipTap S1-03b, panel penerbitan (kategori, slug + redirect, sampul lewat pemilih media S1-06, rujukan, tag, meta SEO), waktu baca otomatis, pratinjau (CMS-11), kirim untuk persetujuan (20d) → antrean `/cms/konten` → terbitkan ADMIN+ (pola S1-08), arsipkan; penggunaan media sampul artikel di media library | ±2,5 hari | — |
 | S4-03 | Halaman publik tanpa login: `/artikel` (5a, 5c), `/artikel/{kategori}` dengan tiga ambang isi (5e–5j), detail `/artikel/{kategori}/{slug}` (5b, 5d), tablet 5t; daftar isi dari H2, rujukan sebelum blok peninjau, badge "Ditinjau oleh …" (ART-08), kursus terkait kategori, tag, berbagi WhatsApp/X/Facebook/salin tautan tanpa SDK (ART-09), terbaru/populer + paginasi 9 (ART-05), pengalihan 301 slug lama dan kategori salah, 404 14a, memuat/gagal 28d, filter kosong 28e | ±2 hari | — |
 | S4-04 | SEO teknis: meta title/description, canonical, Open Graph, JSON-LD `Article` (ART-07); `sitemap.xml` + `robots.txt` (artikel, kategori, kursus, halaman statis); bagian "Artikel Terbaru" di beranda (1a) | ±1 hari | — |

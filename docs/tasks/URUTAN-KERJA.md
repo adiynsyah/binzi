@@ -166,7 +166,7 @@ Jadwal dan keputusannya di `STATUS.md` (bagian "Pembaruan 3 Nov", "Pembaruan 8 N
 
 ## Jalur UAT internal 11 Des — rencana 19 Nov
 
-Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 25 Des". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
+Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", bagian "Rencana UAT internal 11 Des"); kemajuan terbaru di "Pembaruan 26 Des". ID kartu masih usulan. Kartu ditulis di Claude chat menjelang sesinya, terhadap `main` terbaru. Pembekuan fitur **Sen 7 Des**; posisi dicek tiap Senin.
 
 **A. Wajib untuk UAT 11 Des** (urutan pengerjaan)
 
@@ -193,17 +193,17 @@ Rencana lengkap, asumsi, dan aturannya ada di `STATUS.md` ("Pembaruan 19 Nov", b
 - [x] 🤖 **B1** · [S1-06](sprint-1/S1-06-media-library-dan-sampul.md) — media library + sampul kursus (24a–24d) · *✅ PR #164 (1 Des, satu hari); gambar di isi editor → S1-07b*
 - [ ] ~~🤖 **B2** · S6-03 — preview materi 1 tanpa login (7c)~~ · *tidak dibangun untuk UAT (keputusan 2 Des no. 2); copy beranda disesuaikan di A9c-4*
 - [x] 🤖 **B3** · [S5-07](sprint-5/S5-07-ulangi-kursus.md) — ulangi kursus (7k, 16a, 16b) · *✅ PR #185 (25 Des, satu putaran perbaikan); migrasi `0004` binzi-dev ✓; diverifikasi di Production ✓ (STATUS 25 Des)*
-  - [ ] 🤖 **B3b** · [S5-06b](sprint-5/S5-06b-hitungan-selesai-lintas-siklus.md) — hitungan "selesai" `/cms/pengguna` mengikuti nilai berlaku · *±½ hari; temuan PR #185*
+  - [x] 🤖 **B3b** · [S5-06b](sprint-5/S5-06b-hitungan-selesai-lintas-siklus.md) — hitungan "selesai" `/cms/pengguna` mengikuti nilai berlaku · *✅ PR #187 (25 Des)*
 - [ ] 🤖 **B4** · S5-08 — hapus akun + unduh data (9e) · *±2 hari*
 - [ ] 🤖 **B5** · S6-04 — filter katalog level & durasi · *±½ hari*
 
 **Urutan tarik maju** — bila A dan B selesai lebih cepat dari jadwal, lanjut dari atas, selama perkiraannya selesai sebelum Sen 7 Des:
 
 1. Video R2 — 👤 H-04 → 🤖 S2-02b kontrol 29a + `PlayerEngine` → 🤖 S1-05 unggah video di CMS → 🤖 C-10 migrasi YouTube → R2 · *±5–6 hari; hanya bila H-04 sudah selesai; wajib sebelum peserta penelitian*
-2. 🤖 S6-05 — Tentang + halaman legal · *±2 hari; draf teks dari Claude chat siap 25 Des, menunggu 6 keputusan pemilik (STATUS 25 Des); kartu ditulis setelah teks final*
+2. 🤖 [S6-05](sprint-6/S6-05-tentang-dan-legal.md) — Tentang + halaman legal + persetujuan penelitian · *±2,5 hari; kartu ditulis 26 Des; teks final di `docs/content/legal/`; migrasi `0005`; tayang sementara Sen 4 Jan 2027, batas 16 Jan 2027 (STATUS 26 Des)*
 3. 🤖 S6-06 — pencarian `/cari` · *±2 hari*
 4. 🤖 Modul artikel (S4) — [rencana 4 kartu](sprint-4/README.md) · *±7 hari; urutan pemilik 24 Des: sesudah S6-05*
-   - [ ] 🤖 [S4-01](sprint-4/S4-01-fondasi-artikel-kategori-tag.md) — migrasi `0005` + CMS kategori & tag (23a–23d) · *±1,5 hari; kartu ditulis 25 Des*
+   - [ ] 🤖 [S4-01](sprint-4/S4-01-fondasi-artikel-kategori-tag.md) — migrasi `0006` + CMS kategori & tag (23a–23d) · *±1,5 hari; kartu ditulis 25 Des*
    - [ ] 🤖 S4-02 — CMS artikel: daftar, editor, kirim & terbitkan · *±2,5 hari; kartu belum ditulis*
    - [ ] 🤖 S4-03 — halaman publik artikel + redirect 301 · *±2 hari; kartu belum ditulis*
    - [ ] 🤖 S4-04 — SEO teknis, sitemap, "Artikel Terbaru" di beranda · *±1 hari; kartu belum ditulis*
@@ -230,5 +230,5 @@ Dikerjakan kamu bersama ahli gizi, **tidak menunggu** tahap di atas. Konten, buk
 - [x] **Jalur data demo ke binzi-dev** — diputuskan 16 Nov: konten ahli gizi belum ada, jadi akun demo dibuat manual dan kursus dipasang lewat kartu seed "[DEMO]" (`STATUS.md`, "Pembaruan 16 Nov", keputusan no. 3).
 - [x] **Penonton demo 20 Nov** — diputuskan 19 Nov: internal. Kursus "[DEMO]" boleh memakai konten yang belum ditinjau ahli gizi.
 - [x] **Target setelah demo 20 Nov batal** — dicatat 19 Nov: UAT internal Jum 11 Des, dua putaran (rencana di STATUS 19 Nov dan bagian "Jalur UAT internal 11 Des").
-- [ ] **Teks halaman Tentang dan legal** — dibutuhkan sebelum S6-05 (urutan tarik maju no. 2). Draf dari Claude chat siap 25 Des (Claude Docs "Draf konten halaman Tentang & legal BINZI"); tinggal 6 keputusan + isian di bagian akhirnya.
+- [x] **Teks halaman Tentang dan legal** — final 26 Des di `docs/content/legal/`. Tersisa sebelum tayang: tinjauan ahli gizi atas Disclaimer bagian 3 dan pembacaan oleh orang yang paham hukum (boleh menyusul setelah PR S6-05 dibuat).
 - [ ] **Modul artikel: 5 keputusan sebelum S4-02/S4-03** — gambar di isi, penanda rujukan, hitungan populer, artikel [DEMO], daftar kategori final ([rencana S4](sprint-4/README.md)).
