@@ -49,6 +49,11 @@ export const researchConsentInput = z.strictObject({
   granted: z.boolean(),
 });
 
+/** The one consent sentence (card S6-05 copy), shared by the sign-up box
+ *  and the /profil "Penelitian" box so the two can never drift. */
+export const RESEARCH_CONSENT_LABEL =
+  "Boleh pakai data belajar saya, tanpa nama, untuk penelitian ahli gizi BINZI. Tidak wajib; bisa diubah kapan saja di Profil.";
+
 // ------------------------------------------------ card S5-06 CMS users
 
 /** Every assignable role, in rank order — equal to userRoleEnum.enumValues

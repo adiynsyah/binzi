@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordField } from "@/components/ui/password-field";
 import { cn } from "@/lib/utils";
 import { signUpSchema } from "@/modules/auth/schema";
+import { RESEARCH_CONSENT_LABEL } from "@/modules/user/schema";
 
 import { authClient } from "./auth-client";
 import {
@@ -36,18 +37,32 @@ import { TurnstileWidget } from "./turnstile-widget";
 // instead of the server contract. Anti-enumeration (§14.2): a duplicate
 // email answers 200 with NO email sent, so the success panel copy below is
 // deliberately identical for fresh and already-registered addresses.
+// Card S6-05: the legal links open in a NEW TAB so a half-filled form is
+// never lost, and an optional research-consent box (unchecked by default)
+// travels with the sign-up as `researchConsent` — the server stores it with
+// its own timestamp in the account INSERT (src/modules/auth/better-auth.ts).
 
 /** 2b/3c per-field display copy (the schema decides WHEN it shows). */
 const EMAIL_ERROR_COPY = "Format email belum benar — contoh: nama@email.com";
 const PASSWORD_ERROR_COPY = "Minimal 8 karakter dan mengandung huruf serta angka";
 const CONSENT_ERROR_COPY = "Centang persetujuan untuk melanjutkan";
 
+/** Legal pages open in a new tab: the form's values must survive. */
+const NEW_TAB_LINK_PROPS = {
+  target: "_blank",
+  rel: "noopener noreferrer",
+} as const;
+const LEGAL_LINK_CLASS =
+  "font-bold text-primary-deep underline underline-offset-2 transition-colors duration-200 ease-out hover:text-primary-deeper";
+
 const formSchema = z.object({
   ...signUpSchema.shape,
   consent: z.boolean().refine((value) => value, { message: CONSENT_ERROR_COPY }),
+  researchConsent: z.boolean(),
 });
 
 type RegisterFormValues = z.infer<typeof formSchema>;
+type SignUpBody = Parameters<typeof authClient.signUp.email>[0];
 
 export type RegisterFormProps = {
   googleEnabled: boolean;
@@ -68,7 +83,13 @@ export function RegisterForm({
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     resolver: standardSchemaResolver(formSchema),
-    defaultValues: { name: "", email: "", password: "", consent: false },
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+      consent: false,
+      researchConsent: false,
+    },
   });
 
   const [notice, setNotice] = useState<AuthNotice | null>(initialError);
@@ -97,14 +118,19 @@ export function RegisterForm({
       setCaptchaWait(true);
       return;
     }
+    // S6-05: `researchConsent` is a server-side additional field the
+    // un-plugged client SDK does not type; the server validates it
+    // (boolean only) and adds the time itself.
+    const signUpBody: SignUpBody & { researchConsent: boolean } = {
+      name: values.name,
+      email: values.email,
+      password: values.password,
+      researchConsent: values.researchConsent,
+      // Where the verification link lands after /api/auth/verify-email.
+      callbackURL: VERIFICATION_CALLBACK_PATH,
+    };
     const { error } = await authClient.signUp.email(
-      {
-        name: values.name,
-        email: values.email,
-        password: values.password,
-        // Where the verification link lands after /api/auth/verify-email.
-        callbackURL: VERIFICATION_CALLBACK_PATH,
-      },
+      signUpBody as SignUpBody,
       {
         headers: { "x-captcha-response": captchaToken ?? "" },
       },
@@ -256,16 +282,21 @@ export function RegisterForm({
             className="mt-3 text-sm leading-relaxed text-text-muted"
           >
             Saya menyetujui{" "}
-            {/* Placeholder marks until the legal pages exist (A-14+, PR note):
-                styled like links but not focusable, so nobody clicks a dead
-                control. */}
-            <span className="font-bold text-primary-deep underline underline-offset-2">
+            <Link
+              href="/syarat-ketentuan"
+              {...NEW_TAB_LINK_PROPS}
+              className={LEGAL_LINK_CLASS}
+            >
               Syarat &amp; Ketentuan
-            </span>{" "}
+            </Link>{" "}
             dan{" "}
-            <span className="font-bold text-primary-deep underline underline-offset-2">
+            <Link
+              href="/kebijakan-privasi"
+              {...NEW_TAB_LINK_PROPS}
+              className={LEGAL_LINK_CLASS}
+            >
               Kebijakan Privasi
-            </span>
+            </Link>
             , termasuk penyimpanan progres belajar saya.
           </label>
         </div>
@@ -274,6 +305,37 @@ export function RegisterForm({
             {CONSENT_ERROR_COPY}
           </p>
         ) : null}
+      </div>
+
+      {/* S6-05: optional research consent, separate from the required box
+          above and unchecked by default. */}
+      <div className="flex items-start gap-2">
+        <Controller
+          control={control}
+          name="researchConsent"
+          render={({ field }) => (
+            <Checkbox
+              id="register-research-consent"
+              checked={field.value ?? false}
+              onCheckedChange={(checked) => field.onChange(checked === true)}
+              disabled={isSubmitting}
+              ref={field.ref}
+            />
+          )}
+        />
+        <label
+          htmlFor="register-research-consent"
+          className="mt-3 text-sm leading-relaxed text-text-muted"
+        >
+          {RESEARCH_CONSENT_LABEL}{" "}
+          <Link
+            href="/kebijakan-privasi"
+            {...NEW_TAB_LINK_PROPS}
+            className={LEGAL_LINK_CLASS}
+          >
+            Kebijakan Privasi
+          </Link>
+        </label>
       </div>
 
       <div>
