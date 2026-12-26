@@ -1,4 +1,4 @@
-# S4-01 · Fondasi modul artikel: migrasi `0005`, CMS kategori & tag (23a–23d, 23t)
+# S4-01 · Fondasi modul artikel: migrasi `0006`, CMS kategori & tag (23a–23d, 23t)
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@
 >
 > **Keputusan teknis kartu** (usulan Claude chat; agent boleh mengusulkan alternatif di rencana dengan alasan, tapi jangan menyimpang tanpa persetujuan):
 >
-> 1. **Satu migrasi aditif `0005` untuk seluruh modul artikel**, supaya S4-02 – S4-04 tidak perlu migrasi lagi. Dijalankan pemilik di binzi-dev **sebelum** merge (pola `0002`–`0004`), dan kode `main` lama harus tetap lolos di atas skema baru:
+> 1. **Satu migrasi aditif `0006` untuk seluruh modul artikel**, supaya S4-02 – S4-04 tidak perlu migrasi lagi. Dijalankan pemilik di binzi-dev **sebelum** merge (pola `0002`–`0004`), dan kode `main` lama harus tetap lolos di atas skema baru:
 >    - `articles.cover_media_id uuid null` FK `media_assets` `on delete restrict` + indeks, dan `articles.cover_alt text null`. Polanya sama dengan sampul kursus (S1-06 keputusan 5). `articles.cover_url` dibiarkan dan tidak dipakai (sama seperti `courses.thumbnail_url`);
 >    - `articles.sources jsonb not null default '[]'::jsonb`: daftar rujukan (5b, 20a "RUJUKAN"). Isinya divalidasi Zod di service S4-02, tidak di database;
 >    - `article_categories.related_course_id uuid null` FK `courses` `on delete set null` (23a "Kursus terkait");
@@ -36,7 +36,7 @@ Admin bisa mengelola kategori artikel dan tag sebelum ada satu artikel pun: memb
 - Pola modul: `src/modules/media/**` atau `src/modules/user/**` (service → policy → queries → serializer, audit log)
 
 ## Kerjakan
-1. **Migrasi `0005` + skema Drizzle** sesuai keputusan no. 1. Tes integrasi: baris lama tetap utuh (`sources = []`); FK sampul menolak hapus media yang dipakai; hapus artikel ikut menghapus `article_redirects`-nya; hapus kategori ikut menghapus `article_category_redirects`-nya.
+1. **Migrasi `0006` + skema Drizzle** sesuai keputusan no. 1. Tes integrasi: baris lama tetap utuh (`sources = []`); FK sampul menolak hapus media yang dipakai; hapus artikel ikut menghapus `article_redirects`-nya; hapus kategori ikut menghapus `article_category_redirects`-nya.
 2. **Modul `article` (bagian kategori & tag)** di `src/modules/article/**`:
    - `listCategories`: per kategori jumlah artikel **terbit** dan **dalam proses** (DRAFT + IN_REVIEW), urut `order_index`. Kolom "Artikel" hanya menghitung yang terbit (catatan 23a);
    - `createCategory` / `updateCategory`: nama 1–40, slug dari `slugify` bersama (`src/lib/slug.ts`) dan boleh diubah, deskripsi ≤ 160, kursus terkait opsional (id kursus yang ada). Slug bentrok dengan kategori lain → 409. Ganti slug → insert `article_category_redirects(slug lama)` (keputusan 2–3). `order_index` baru = maks + 1;
@@ -62,14 +62,14 @@ Admin bisa mengelola kategori artikel dan tag sebelum ada satu artikel pun: memb
 Jika pekerjaan menuntut menyentuh hal di luar lingkup, **berhenti dan tanyakan**.
 
 ## Berkas yang boleh dibuat/diubah
-- `src/db/schema/article.ts`, `src/db/migrations/0005_*` (+ `meta/`)
+- `src/db/schema/article.ts`, `src/db/migrations/0006_*` (+ `meta/`)
 - `src/modules/article/**` (baru, beserta tesnya)
 - `src/app/api/cms/article-categories/**`, `src/app/api/cms/tags/**` (baru)
 - `src/app/(cms)/cms/kategori/**`, `src/components/cms/**` (komponen kategori & tag baru)
 - `e2e/**` (spec + helper seed artikel uji)
 
 ## Selesai jika
-- [ ] Migrasi `0005` aditif; kode `main` lama tetap lolos di atas skema baru (sebut cara membuktikannya, pola S5-07).
+- [ ] Migrasi `0006` aditif; kode `main` lama tetap lolos di atas skema baru (sebut cara membuktikannya, pola S5-07).
 - [ ] Kategori: buat, sunting, ganti slug + redirect, urutkan, hapus (kosong) / tolak (berisi) bekerja dan tercatat di audit log.
 - [ ] Pindah massal memindahkan semua artikel terpilih dalam satu transaksi; tidak ada artikel tanpa kategori di titik mana pun.
 - [ ] Tag: gabung dan hapus bekerja; tag terpakai tidak bisa dihapus.
@@ -81,7 +81,7 @@ Jika pekerjaan menuntut menyentuh hal di luar lingkup, **berhenti dan tanyakan**
 - Tabel mutasi (minimal): cek "ada artikel" di `deleteCategory` dihapus → tes 409 merah; redirect slug tidak ditulis → tes redirect merah; pengecekan himpunan reorder dihapus → tes 409 merah; `on conflict do nothing` di gabung tag dihapus → tes gabung merah; `requireApiRole("ADMIN")` diganti `EDITOR` → tes RBAC merah.
 
 ## Verifikasi oleh kamu (sebelum merge)
-- [ ] Jalankan migrasi `0005` di binzi-dev (`npm run db:migrate:binzi-dev`) **sebelum** merge, lalu cek `select count(*) from article_redirects` = 0 dan `select count(*) from articles where sources <> '[]'::jsonb` = 0.
+- [ ] Jalankan migrasi `0006` di binzi-dev (`npm run db:migrate:binzi-dev`) **sebelum** merge, lalu cek `select count(*) from article_redirects` = 0 dan `select count(*) from articles where sources <> '[]'::jsonb` = 0.
 - [ ] Setelah deploy, di `https://binzi.id/cms/kategori` sebagai Super admin: buat kategori "[DEMO] Gizi Seimbang", ganti slug-nya sekali, lalu hapus. Data ini untuk artikel [DEMO] di S4-02; buat ulang saat dibutuhkan.
 
 ---
@@ -90,8 +90,8 @@ Akhiri sesi dengan **ringkasan PR** sesuai format di `docs/tasks/README.md`.
 ## Catatan tinjauan 25 Des (fakta kode di `80ac553`)
 - Semua tabel artikel sudah ada sejak A-07 (`src/db/schema/article.ts`): `article_categories`, `articles` (`category_id` NOT NULL `on delete restrict`, `slug` UNIQUE global, `cover_url`, `reviewer_id`, `reviewed_at`, `view_count`, `related_course_id`, `seo_*`, `search_vector`), `tags`, `article_tags` (cascade). Belum ada satu baris kode modul `article`: `src/modules/article/` kosong.
 - `/cms/kategori` dan `/cms/artikel` masih placeholder "Segera hadir" (A-15). Matriks `src/lib/rbac.ts`: `/cms/kategori` → ADMIN, `/cms/artikel` → EDITOR.
-- Rujukan (5b, 20a, 20d "Minimal satu rujukan") dan "Kursus terkait" per kategori (23a) **tidak ada** di skema. Itu sebabnya ada `sources` dan `related_course_id` di migrasi `0005`.
+- Rujukan (5b, 20a, 20d "Minimal satu rujukan") dan "Kursus terkait" per kategori (23a) **tidak ada** di skema. Itu sebabnya ada `sources` dan `related_course_id` di migrasi `0006`.
 - Sampul kursus memakai `cover_media_id` + `cover_alt` (S1-06 keputusan 5, `src/db/schema/course.ts`). Sampul artikel di skema masih `cover_url` teks.
 - Tidak ada pustaka seret (`package.json`): hanya TipTap.
 - Audit log: tabel `audit_logs` (`src/db/schema/system.ts`). Setiap modul punya `insertAuditLog`/pola sendiri (contoh `src/modules/course/queries.ts` `course.publish`).
-- Migrasi terakhir di repo: `0004_enrollment_cycles` (S5-07).
+- Migrasi terakhir di repo: `0004_enrollment_cycles` (S5-07). **`0005` milik S6-05** (persetujuan penelitian, kartu 26 Des), jadi kartu ini memakai `0006`. Bila S4-01 ternyata dikerjakan lebih dulu, tukar nomornya di rencana.

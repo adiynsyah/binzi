@@ -1,9 +1,55 @@
 # Status Proyek BINZI — catatan untuk melanjutkan di chat baru
 
-> Terakhir diperbarui: 25 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
+> Terakhir diperbarui: 26 Des 2026. File ini dikelola manual (bukan oleh agent) dan hanya untuk melanjutkan percakapan dengan Claude.
 > Untuk melanjutkan: buka chat baru, unggah file ini + `docs/tasks/URUTAN-KERJA.md`, lalu pakai prompt di bagian paling bawah.
 
-## Pembaruan 25 Des 2026 — C-15 dan S5-07 di-merge, ulangi kursus lulus di Production (baca ini dulu, lalu 24 Des, 5 Des, 2 Des, 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
+## Pembaruan 26 Des 2026 — S5-06b di-merge, `halo@binzi.id` aktif, teks legal final, kartu S6-05 (baca ini dulu, lalu 25 Des dan seterusnya)
+
+Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya.
+
+### Posisi
+- `main` = `16bc435` (#187). Migrasi terakhir tetap `0004`. Baseline Vitest **2248**.
+- **Nomor migrasi berikutnya:** `0005` = S6-05 (persetujuan penelitian), `0006` = S4-01 (modul artikel). Kartu S4-01 sudah diubah.
+
+### Yang di-merge 25 Des
+| PR | Isi |
+|---|---|
+| #186 | STATUS 25 Des, kartu S4-01 dan S5-06b, rencana modul artikel |
+| #187 | S5-06b: hitungan "selesai" `/cms/pengguna` mengikuti nilai berlaku (tes kesetaraan daftar = kepala detail = baris detail, 5 kursus + peserta kedua; 3 mutasi merah, 2 mutasi setara dicatat) |
+
+Verifikasi Production #187 (pemilik, UAT Peserta Lima): "1 diikuti · 0 selesai" = baris "Sedang berjalan" ✓. **Cek ini lemah**: kode lama juga memberi 0 untuk keadaan itu (siklus 2 sudah bernilai). Perbedaan hanya terlihat pada akun yang sudah menekan Ulangi tapi belum mengerjakan quiz siklus baru (lama 0, baru 1); buktinya ada di tes + mutasi.
+
+### `halo@binzi.id` (25 Des)
+- Penerus email **ImprovMX** paket gratis (1 domain, 25 alias, 500 email/hari). Alias `halo` → Gmail pemilik; catch-all `*` dihapus.
+- Vercel DNS `binzi.id` (apex): MX `mx1.improvmx.com` 10, `mx2.improvmx.com` 20; TXT `v=spf1 include:spf.improvmx.com -all`. Terbaca di Google DNS 25 Des. Record Resend (`send.mail`, `rsend.mail`, `resend._domainkey.mail`, `_dmarc`) tidak diubah; `MAIL_FROM` tetap `no-reply@mail.binzi.id`, jadi SPF apex `-all` tidak memengaruhi email BINZI.
+- Email uji dari iCloud masuk Kotak Masuk Gmail ✓. Membalas dari Gmail tetap terkirim sebagai Gmail pemilik (paket gratis tanpa SMTP).
+
+### Teks Tentang & legal final (S6-05)
+- Sumber: `docs/content/legal/` (dibuat di patch kartu S6-05), disalin dari draf Claude Docs setelah keputusan pemilik. Mulai sekarang berkas itulah sumbernya.
+- **Keputusan pemilik 25–26 Des:**
+  1. **Tanpa batas usia.** Teks: di bawah 18 tahun mendaftar atas persetujuan orang tua atau wali. Risiko yang diterima: mulai 16 Jan 2027 PP 33/2026 Pasal 38 mewajibkan persetujuan orang tua yang **terverifikasi**; mekanismenya belum ada (±2–3 hari agent bila diputuskan kelak).
+  2. Kontak `halo@binzi.id`, balasan 3 hari kerja; **tanpa formulir kontak** (ABT-05).
+  3. **Penelitian = persetujuan terpisah, tidak wajib**, bisa diubah di Profil (migrasi `0005`).
+  4. **Tanpa banner cookie** (PRD §8.4 meminta banner; hanya cookie sesi wajib + YouTube yang diungkapkan).
+  5. Hapus/unduh data lewat email sampai B4; **runbook manual ditulis Claude chat** (belum).
+  6. Pengelola dan pengendali data: **Pundra Dara Avindharin, Jakarta Barat**.
+  7. "Untuk siapa": "BINZI terbuka untuk siapa pun yang ingin membaca dan belajar dari halaman edukasi gizi kami."
+  8. Tim: Pundra (Nutrisionis, "8 tahun mendampingi…" dikonfirmasi) + Adiyansyah Dwi Putra (Engineer). Jam Tanya Ahli Gizi **Senin–Jumat 09.00–17.00 WIB**.
+  9. Tanggal berlaku sementara **4 Jan 2027**; diganti tanggal tayang sebenarnya (satu konstanta).
+- Region pihak ketiga dicek 26 Des: Vercel `sin1` (header `x-vercel-id` Production), Supabase Singapura (`aws-0-ap-southeast-1`), Resend Tokyo (SES `ap-northeast-1`).
+- Belum: tinjauan ahli gizi atas Disclaimer bagian 3; pembacaan oleh orang yang paham hukum.
+
+### Pelajaran 26 Des
+1. **Verifikasi Production harus membedakan kode lama dan baru.** Saat menulis langkah verifikasi di kartu, pilih keadaan yang hasilnya *berbeda* antara sebelum dan sesudah perubahan; kalau tidak ada yang mudah, katakan bahwa buktinya ada di tes.
+2. **Kebijakan Privasi harus mengikuti skema dan route, bukan hanya UI.** `users.phone` ada di skema tapi tak ada route yang mengisinya. Bila kelak ada, Kebijakan Privasi diubah lebih dulu.
+
+### Tugas pemilik
+Tetap dari 25 Des (no. 30–31) dan sebelumnya. No. 29 (keputusan legal) **selesai**. Tambahan:
+
+32. **Tinjauan ahli gizi** atas daftar kondisi di Disclaimer bagian 3 (`docs/content/legal/disclaimer.md`) dan **pembacaan hukum** keempat teks. Boleh setelah PR S6-05 dibuat, sebelum tayang.
+33. **Setelah S6-05 tayang:** isi URL Kebijakan Privasi dan S&K di Google Cloud Console → OAuth consent screen.
+
+## Pembaruan 25 Des 2026 — C-15 dan S5-07 di-merge, ulangi kursus lulus di Production (baca setelah 26 Des, lalu 24 Des, 5 Des, 2 Des, 1 Des, 30 Nov, 28 Nov, 22 Nov sore, 22 Nov, 21 Nov, 20 Nov, 19 Nov, 16 Nov, 14 Nov, 11 Nov, 10 Nov, 9 Nov, 8 Nov, 7 Nov, 6 Nov, 4 Nov malam, 4 Nov, dan 3 Nov)
 
 Bagian-bagian di bawahnya tetap berlaku. Bagian ini mengubah atau menambahnya.
 
@@ -75,7 +121,7 @@ Tetap dari 24 Des no. 9, 25–28; 22 Nov no. 1–8; 28 Nov no. 11; 2 Des no. 18�
 ### Catatan untuk kartu berikutnya
 - **C-13 (Next 16.5.2) dan C-14 (`better-auth` 1.7.30 + `parse5` 8.1.1, hapus pengecualian #180)** mulai Sel 29 Des. Prompt dan tinjauan oleh Claude chat; C-14 sebelum Rab 6 Jan.
 - **S5-06b** (½ hari) bisa diselipkan kapan saja; tanpa migrasi.
-- **S4-01** siap (migrasi `0005` untuk seluruh modul artikel). Jalankan setelah atau di sela S6-05.
+- **S4-01** siap (migrasi untuk seluruh modul artikel; nomornya `0006` sejak 26 Des karena `0005` dipakai S6-05). Jalankan setelah atau di sela S6-05.
 - **B4 hapus akun:** `enrollment_cycles` memakai FK `on delete restrict` ke `enrollments`, jadi hapus akun harus menghapus potret siklus lebih dulu. Ekspor data harus memuat riwayat siklus.
 - **Reset menghapus detail `lesson_progress` siklus lama** (posisi video, waktu buka) sesuai PRD §11.4 no. 6. Bila penelitian butuh detail itu, perlu tabel arsip sebelum peserta penelitian.
 - Bawa pelajaran 25 Des no. 1–3.
@@ -2517,8 +2563,8 @@ Rencana disetujui, dengan lima tambahan berikut (hasil tinjauan C-02/C-03, belum
 Saya sedang membangun BINZI (platform belajar gizi) dengan Next.js 16 +
 AI coding agent (Claude Code). Terlampir docs/STATUS.md dan
 docs/tasks/URUTAN-KERJA.md dari repo saya — baca keduanya sebagai konteks.
-Baca bagian "Pembaruan 25 Des" di STATUS.md lebih dulu, lalu
-"Pembaruan 24 Des", "Pembaruan 5 Des", "Pembaruan 2 Des", "Pembaruan 1 Des", "Pembaruan 30 Nov", "Pembaruan 28 Nov", "Pembaruan 22 Nov (sore)", "Pembaruan 22 Nov",
+Baca bagian "Pembaruan 26 Des" di STATUS.md lebih dulu, lalu
+"Pembaruan 25 Des", "Pembaruan 24 Des", "Pembaruan 5 Des", "Pembaruan 2 Des", "Pembaruan 1 Des", "Pembaruan 30 Nov", "Pembaruan 28 Nov", "Pembaruan 22 Nov (sore)", "Pembaruan 22 Nov",
 "Pembaruan 21 Nov", "Pembaruan 20 Nov", "Pembaruan 19 Nov",
 "Pembaruan 16 Nov", "Pembaruan 14 Nov", "Pembaruan 11 Nov",
 "Pembaruan 10 Nov", "Pembaruan 9 Nov", "Pembaruan 8 Nov", "Pembaruan 7 Nov",
@@ -2533,17 +2579,19 @@ folder): baca kode, kartu, desain, dan branch PR dari sana (minta akses
 folder bila belum terbaca). Sandbox chat tidak bisa memasang paket npm,
 jadi tes tidak bisa diulang di sandbox; verifikasi tampilan dan alur bisa
 lewat browser bawaan aplikasi desktop terhadap npm run dev di mesin saya.
-Posisi terakhir (25 Des): A1–A8, B1, A9a, gladi A9b, A9c-1 … A9c-4,
-C-12 (#178), C-15 (#182) dan B3/S5-07 ulangi kursus (#185) di-merge; situs
-Production di https://binzi.id; email lewat mail.binzi.id. main = 80ac553;
+Posisi terakhir (26 Des): A1–A8, B1, A9a, gladi A9b, A9c-1 … A9c-4,
+C-12 (#178), C-15 (#182), B3/S5-07 ulangi kursus (#185) dan S5-06b (#187)
+di-merge; situs Production di https://binzi.id; email keluar lewat
+mail.binzi.id, email masuk halo@binzi.id (ImprovMX). main = 16bc435;
 migrasi terakhir 0004; Next 16.4.1. UAT internal belum dijadwalkan ulang.
 Berikutnya:
 - C-13 Next 16.5.2 dan C-14 better-auth + parse5 mulai Sel 29 Des;
   C-14 sebelum Rab 6 Jan (tebing gate, STATUS 25 Des).
-- S6-05 Tentang + legal: draf teks di Claude Docs menunggu 6 keputusan
-  pemilik (tugas no. 29); lalu Modul Artikel S4 (kartu S4-01 siap).
+- S6-05 Tentang + legal + persetujuan penelitian: kartu siap 26 Des,
+  teks final di docs/content/legal/, migrasi 0005; lalu Modul Artikel S4
+  (kartu S4-01 siap, migrasi 0006).
 - Jadwal ulang UAT: gladi ulang singkat + akun P1–P4 (tugas no. 28).
-- Tugas pemilik: lihat "Tugas pemilik (bukan kode)" di 25 Des, 24 Des, 5 Des, 2 Des.
+- Tugas pemilik: lihat "Tugas pemilik" di 26 Des, 25 Des, 24 Des, 5 Des, 2 Des.
 - Setelah UAT: putaran 2 (daftar di kartu A9c), lalu S2-02b → S1-05 →
   C-10 (video ke R2) sebelum peserta penelitian.
 Claude chat tidak menjalankan git yang mengubah keadaan di repo saya;
